@@ -209,7 +209,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 <script type="module">
 import * as C from "./core.js";
 
-const VERSION = "v0.2.1";
+const VERSION = "v0.2.2";
 const SPLASH_MS = 4000; // 起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
 const $ = (id) => document.getElementById(id);
 document.getElementById("splashVer").textContent = `試作 ${VERSION}`;
@@ -485,12 +485,7 @@ async function askAi(entry, prev) {
       nowJpegB64: await b64(entry.thumb), prevJpegB64: prev ? await b64(prev.thumb || prev.photo) : null,
       days: prev ? C.daysBetween(prev.takenAt, entry.takenAt) : null,
     });
-    const model = conf.model || C.GEMINI_DEFAULT_MODEL;
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": conf.key }, body: JSON.stringify(body),
-    });
-    if (!r.ok) throw new Error(`Gemini ${r.status}`);
-    const text = C.parseGeminiText(await r.json());
+    const text = await callGemini(conf, body);
     if (!text) return;
     const cur = await getEntry(entry.id);
     if (!cur) return;
@@ -499,7 +494,23 @@ async function askAi(entry, prev) {
     if (tab === "diary") renderDiary();
   } catch (e) {
     console.warn("AI の所見を取れませんでした", e);
+    toast(`🤖 ${e.message}`, 4000); // 鍵が違う・回数切れなどを、撮った人に分かるように
   }
+}
+
+/** Gemini に送って一言を返す。断られたら理由の文の Error を投げる */
+async function callGemini(conf, body) {
+  const model = conf.model || C.GEMINI_DEFAULT_MODEL;
+  let r;
+  try {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": conf.key }, body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error(C.aiErrorMessage(0));
+  }
+  if (!r.ok) throw new Error(C.aiErrorMessage(r.status));
+  return C.parseGeminiText(await r.json());
 }
 
 /* =========================================================
@@ -701,6 +712,8 @@ function openSettings() {
     <p class="small">ふだんはスマホの中で葉の緑を数えた目安(🌱)だけで、外へは何も送りません。Google AI Studio で無料の鍵を作って入れると、撮るたびに縮めた写真を Gemini に送り、一言(🤖)も付きます。無料の枠では Google が送った中身を改善に使うことがあります。</p>
     <div class="addRow"><input id="aiKey" type="password" placeholder="Gemini の鍵(空なら使わない)" value="${C.esc(ai.key || "")}" autocomplete="off"></div>
     <div class="addRow"><input id="aiModel" placeholder="${C.GEMINI_DEFAULT_MODEL}" value="${C.esc(ai.model || "")}"><button type="button" id="aiSave">残す</button></div>
+    <button type="button" class="bigBtn ghost" id="aiTest">🤖 鍵を試す</button>
+    <p class="small">モデルの欄はふだん空のままでかまいません。</p>
 
     <h2 style="margin-top:22px">書き出し・読み込み</h2>
     <p class="small">記録はこのスマホの中だけにあります。機種を替えるとき・PC に写すときは書き出してください。</p>
@@ -721,6 +734,23 @@ function openSettings() {
   $("aiSave").onclick = () => {
     localStorage.setItem(LS_AI, JSON.stringify({ key: $("aiKey").value.trim(), model: $("aiModel").value.trim() }));
     toast($("aiKey").value.trim() ? "AI の一言を使います" : "AI の一言は使いません");
+  };
+  $("aiTest").onclick = async () => {
+    const conf = { key: $("aiKey").value.trim(), model: $("aiModel").value.trim() };
+    if (!conf.key) return toast("先に鍵を貼ってください");
+    $("aiTest").disabled = true;
+    $("aiTest").textContent = "確かめています…";
+    try {
+      await callGemini(conf, C.buildGeminiPing());
+      localStorage.setItem(LS_AI, JSON.stringify(conf));
+      alert("つながりました。鍵を残しました。\nこれから撮る写真に 🤖 の一言が付きます。");
+    } catch (e) {
+      alert(`つながりませんでした。
+${e.message}`);
+    } finally {
+      $("aiTest").disabled = false;
+      $("aiTest").textContent = "🤖 鍵を試す";
+    }
   };
   $("exportBtn").onclick = exportAll;
   $("importInput").onchange = importFile;

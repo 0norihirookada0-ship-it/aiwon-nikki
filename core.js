@@ -367,6 +367,25 @@ export function buildGeminiRequest({ crop, localFinding, nowJpegB64, prevJpegB64
 }
 
 /** Gemini の答えから一言を取り出す(取れなければ null)。長すぎる・改行は整える */
+/** Gemini が断ったときに、画面に出す理由(HTTP の番号から)。職人が読んで次に何をすればよいか分かる言い方にする */
+export function aiErrorMessage(status) {
+  if (status === 400 || status === 401 || status === 403)
+    return "鍵が違うか、使えない鍵です。鍵を貼り直してください";
+  if (status === 404) return "モデルの名前が見つかりません。モデルの欄を空にしてください";
+  if (status === 429) return "今日の無料の回数を使い切りました。明日また付きます";
+  if (status >= 500) return "Google の側が混んでいます。しばらくして撮り直してください";
+  if (status === 0) return "電波がありません。🌱 の一言だけ付けました";
+  return `AI の一言を取れませんでした(${status})`;
+}
+
+/** 鍵を試すときの最小の問い(写真を送らない) */
+export function buildGeminiPing() {
+  return {
+    contents: [{ role: "user", parts: [{ text: "接続の確認です。「OK」とだけ答えてください。" }] }],
+    generationConfig: { maxOutputTokens: 10 },
+  };
+}
+
 export function parseGeminiText(resp) {
   const t = resp?.candidates?.[0]?.content?.parts
     ?.map((p) => p.text ?? "")
