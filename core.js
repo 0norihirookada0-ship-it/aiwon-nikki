@@ -362,7 +362,7 @@ export function buildGeminiRequest({ crop, localFinding, nowJpegB64, prevJpegB64
   if (prevJpegB64) parts.push({ inline_data: { mime_type: "image/jpeg", data: prevJpegB64 } });
   return {
     contents: [{ role: "user", parts }],
-    generationConfig: { maxOutputTokens: 120, temperature: 0.3 },
+    generationConfig: { maxOutputTokens: 2000, temperature: 0.3 },
   };
 }
 
@@ -382,7 +382,7 @@ export function aiErrorMessage(status) {
 export function buildGeminiPing() {
   return {
     contents: [{ role: "user", parts: [{ text: "接続の確認です。「OK」とだけ答えてください。" }] }],
-    generationConfig: { maxOutputTokens: 10 },
+    generationConfig: { maxOutputTokens: 200 },
   };
 }
 
