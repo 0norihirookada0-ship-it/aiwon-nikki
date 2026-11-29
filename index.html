@@ -35,13 +35,13 @@ img{max-width:100%}
 
 /* ---------- 起動画面(アイウォンのロゴ+資料の赤い弧+PV の空撮) ---------- */
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;background:#fff;transition:opacity .8s;overflow:hidden}
-#splash .top{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top)) 24px 10px}
-#splash .logo{width:min(62vw,300px);animation:grow 1.2s ease-out both}
+#splash .top{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top)) 24px 10px}
+#splash .logo{width:min(62vw,300px,30vh);animation:grow 1.2s ease-out both}
 @keyframes grow{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
 #splash .catch{margin-top:14px;font-size:17px;letter-spacing:.15em;color:var(--muted)}
 #splash h1{font-size:32px;margin:10px 0 0;letter-spacing:.08em;color:var(--ink)}
-#splash .bottom{position:relative;flex:0 0 auto;width:100%;aspect-ratio:572/720;max-height:64vh;background:#7fae5a;overflow:hidden}
-#splash .bottom video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+#splash .bottom{position:relative;flex:0 0 auto;width:100%;height:min(125.9vw,60vh);height:min(125.9vw,60dvh);background:#7fae5a;overflow:hidden}
+#splash .bottom video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 80%}
 #splash .bottom svg{position:absolute;left:0;top:-1px;width:100%;height:70px;z-index:1}
 #splash .bottom p{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));margin:0;text-align:center;color:#fff;font-size:16px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
 #splash .ver{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top));font-size:12px;color:var(--muted)}
@@ -58,6 +58,8 @@ img{max-width:100%}
 #tour .row button.next{flex:2;background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
 .tourOn{position:relative;z-index:1201;background:#fff!important;border-radius:12px;box-shadow:0 0 0 4px var(--brand),0 0 0 9px rgba(253,49,49,.35);animation:tourPulse 1.2s ease-in-out infinite}
 @keyframes tourPulse{50%{box-shadow:0 0 0 4px var(--brand),0 0 0 16px rgba(253,49,49,.12)}}
+#splash .hint{margin-top:8px;font-size:14px;color:var(--muted)}
+@media (max-height:680px){#splash .catch{display:none}#splash h1{font-size:26px;margin-top:4px}#splash .logo{width:min(50vw,24vh)}#splash .top{padding-top:8px;padding-bottom:4px}}
 #splash.hide{opacity:0;pointer-events:none}
 
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
@@ -184,11 +186,12 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
     <img class="logo" src="img/logo.png" alt="iwOnt Step by Step, with Nature(株式会社アイウォン)">
     <div class="catch">自然とともに、一歩ずつ。</div>
     <h1>野菜の生育日記</h1>
+    <div class="hint">画面を押すとすぐ始まります</div>
   </div>
   <div class="bottom">
     <video id="splashVid" src="img/splash_cat.mp4" poster="img/splash_cat_poster.jpg" muted playsinline autoplay preload="auto"></video>
     <svg viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0 H400 V18 C260,-6 120,10 0,58 Z" fill="#fff"/><path d="M0,58 C120,10 260,-6 400,18 V26 C260,6 130,22 0,70 Z" fill="#fd3131"/></svg>
-    <p><small>画面を押すとすぐ始まります</small></p>
+    
   </div>
   <div class="ver" id="splashVer"></div>
 </div>
@@ -224,7 +227,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 <script type="module">
 import * as C from "./core.js";
 
-const VERSION = "v0.5.0";
+const VERSION = "v0.5.1";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
