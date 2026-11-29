@@ -386,6 +386,43 @@ export function buildGeminiPing() {
   };
 }
 
+/** 中継(relay/Code.gs)に送る中身。問いの文は中継の側で組み立てる(何でも通す中継にしない) */
+export function buildRelayRequest({ crop, localFinding, nowJpegB64, prevJpegB64, days }) {
+  return {
+    app: "aiwon-nikki",
+    kind: "finding",
+    crop,
+    localFinding: localFinding || "",
+    days: days ?? null,
+    now: nowJpegB64,
+    prev: prevJpegB64 ?? null,
+  };
+}
+
+export function buildRelayPing() {
+  return { app: "aiwon-nikki", kind: "ping" };
+}
+
+/** 中継が断ったときに画面に出す理由。鍵は中継の中にあるので「鍵を貼り直して」とは言わない */
+export function relayErrorMessage(resp) {
+  if (resp?.reason === "nokey") return "AI の準備がまだです(中継に鍵が入っていません)";
+  if (resp?.reason === "limit") return "今日の回数を使い切りました。明日また付きます";
+  if (resp?.reason === "gemini") {
+    const s = resp.status;
+    if (s === 400 || s === 401 || s === 403 || s === 404)
+      return `AI の準備ができていません(${s})。事務所に知らせてください`;
+    return aiErrorMessage(s);
+  }
+  return "AI の一言を取れませんでした";
+}
+
+/** AI の一言をどこから取るか: "key" = 自分の鍵 / "relay" = 中継 / "off" = 使わない */
+export function aiMode(conf, relayUrl) {
+  if (conf?.off) return "off";
+  if (conf?.key) return "key";
+  return relayUrl ? "relay" : "off";
+}
+
 export function parseGeminiText(resp) {
   const t = resp?.candidates?.[0]?.content?.parts
     ?.map((p) => p.text ?? "")
