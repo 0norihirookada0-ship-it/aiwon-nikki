@@ -433,6 +433,56 @@ export function parseGeminiText(resp) {
   return t.length > 80 ? `${t.slice(0, 79)}…` : t;
 }
 
+// ---------------------------------------------------------------- 使い方の案内(初めて開いたときと、設定の「使い方を見る」)
+
+/** 案内の 1 枚ずつ。tab = その間に見せる画面、target = 光らせる所("tab" = 下のその画面のボタン / "settings" = 右上の設定 / null) */
+export const TOUR_STEPS = [
+  {
+    tab: "capture",
+    target: null,
+    title: "ようこそ",
+    text: "畑で写真を撮るだけで、作物ごとの生育日記になります。使い方を 5 つだけ案内します。",
+  },
+  {
+    tab: "capture",
+    target: "tab",
+    title: "① 撮る",
+    text: "作物を選んで、大きな赤いボタンで撮ります。日時と場所は自動で入ります。一言メモは押すだけです。",
+  },
+  {
+    tab: "diary",
+    target: "tab",
+    title: "② 日記",
+    text: "撮った写真が作物ごと・日付順に並びます。🌱 は葉の広がりの目安、🤖 は AI の一言です。",
+  },
+  {
+    tab: "map",
+    target: "tab",
+    title: "③ 地図",
+    text: "撮った場所が航空写真にピンで出ます。ピンを押すと、いつ撮った写真かが秒まで出ます。",
+  },
+  {
+    tab: "compare",
+    target: "tab",
+    title: "④ 比べる",
+    text: "同じ作物の写真を日付順に並べて、育ち方を見比べられます。2 枚を選んで並べることもできます。",
+  },
+  {
+    tab: "capture",
+    target: "settings",
+    title: "⑤ 設定",
+    text: "作物を足す・外す、記録の書き出しはここです。この案内も「使い方を見る」でもう一度見られます。",
+  },
+];
+
+/** 案内を進める・戻る(端では止まる)。最後で進むと null(= 終わり) */
+export function tourNext(i) {
+  return i + 1 < TOUR_STEPS.length ? i + 1 : null;
+}
+export function tourPrev(i) {
+  return Math.max(0, i - 1);
+}
+
 // ---------------------------------------------------------------- 文字を HTML に入れるとき
 
 export function esc(s) {

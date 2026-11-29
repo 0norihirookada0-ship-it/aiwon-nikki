@@ -40,11 +40,24 @@ img{max-width:100%}
 @keyframes grow{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
 #splash .catch{margin-top:14px;font-size:17px;letter-spacing:.15em;color:var(--muted)}
 #splash h1{font-size:32px;margin:10px 0 0;letter-spacing:.08em;color:var(--ink)}
-#splash .bottom{position:relative;flex:0 0 42%;background:url(img/splash_pv.jpg) center/cover no-repeat #8a7a3a}
-#splash .bottom svg{position:absolute;left:0;top:-1px;width:100%;height:70px}
+#splash .bottom{position:relative;flex:0 0 auto;width:100%;aspect-ratio:572/720;max-height:64vh;background:#7fae5a;overflow:hidden}
+#splash .bottom video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+#splash .bottom svg{position:absolute;left:0;top:-1px;width:100%;height:70px;z-index:1}
 #splash .bottom p{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));margin:0;text-align:center;color:#fff;font-size:16px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
 #splash .ver{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top));font-size:12px;color:var(--muted)}
 #splash .bottom small{font-size:13px;opacity:.85}
+#tour{position:fixed;inset:0;z-index:1200;background:rgba(20,10,8,.38)}
+#tour .card{position:absolute;left:12px;right:12px;bottom:calc(var(--barH) + env(safe-area-inset-bottom) + 14px);background:#fff;border-radius:18px;padding:14px 16px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#tour .head{display:flex;align-items:center;gap:12px}
+#tour .cat{width:64px;height:64px;flex:none;border-radius:50%;object-fit:cover;border:3px solid var(--brand)}
+#tour h3{margin:0;font-size:24px;color:var(--ink)}
+#tour .cnt{margin-left:auto;font-size:14px;color:var(--muted)}
+#tour p{margin:10px 0 12px;font-size:18px;line-height:1.6;color:var(--ink)}
+#tour .row{display:flex;gap:10px}
+#tour .row button{flex:1;min-height:52px;border-radius:12px;font-size:18px;border:2px solid var(--line);background:#fff;color:var(--ink)}
+#tour .row button.next{flex:2;background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+.tourOn{position:relative;z-index:1201;background:#fff!important;border-radius:12px;box-shadow:0 0 0 4px var(--brand),0 0 0 9px rgba(253,49,49,.35);animation:tourPulse 1.2s ease-in-out infinite}
+@keyframes tourPulse{50%{box-shadow:0 0 0 4px var(--brand),0 0 0 16px rgba(253,49,49,.12)}}
 #splash.hide{opacity:0;pointer-events:none}
 
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
@@ -173,12 +186,14 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
     <h1>野菜の生育日記</h1>
   </div>
   <div class="bottom">
+    <video id="splashVid" src="img/splash_cat.mp4" poster="img/splash_cat_poster.jpg" muted playsinline autoplay preload="auto"></video>
     <svg viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0 H400 V18 C260,-6 120,10 0,58 Z" fill="#fff"/><path d="M0,58 C120,10 260,-6 400,18 V26 C260,6 130,22 0,70 Z" fill="#fd3131"/></svg>
-    <p>畑で撮るだけで、育ち方が残る<br><small>画面を押すとすぐ始まります</small></p>
+    <p><small>画面を押すとすぐ始まります</small></p>
   </div>
   <div class="ver" id="splashVer"></div>
 </div>
 
+<div id="tour" hidden></div>
 <div id="app" hidden>
   <header>
     <div class="ttl"><img src="img/mark.png" alt="">生育日記 <small>アイウォン</small></div>
@@ -209,10 +224,11 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 <script type="module">
 import * as C from "./core.js";
 
-const VERSION = "v0.3.1";
+const VERSION = "v0.5.0";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
-const SPLASH_MS = 4000; // 起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
+const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
+const SPLASH_VIDEO_MS = 10500; // 黒猫の収穫の動画(10 秒)が流れたときは、終わるまで見せる
 const $ = (id) => document.getElementById(id);
 document.getElementById("splashVer").textContent = `試作 ${VERSION}`;
 
@@ -531,6 +547,40 @@ async function callRelay(body) {
 }
 
 /* =========================================================
+   使い方の案内(初めて開いたとき 1 回。設定の「使い方を見る」でもう一度)
+   ========================================================= */
+const LS_TOUR = "aiwon_nikki_tour_v1";
+let tourAt = null;
+function tourShow(i) {
+  tourAt = i;
+  const st = C.TOUR_STEPS[i];
+  document.querySelectorAll(".tourOn").forEach((e) => e.classList.remove("tourOn"));
+  if (tab !== st.tab) showTab(st.tab);
+  const target = st.target === "tab" ? document.querySelector(`#tabs button[data-tab="${st.tab}"]`) : st.target === "settings" ? $("btnSettings") : null;
+  target?.classList.add("tourOn");
+  const last = C.tourNext(i) === null;
+  const el = $("tour");
+  el.hidden = false;
+  el.innerHTML = `<div class="card" role="dialog" aria-label="使い方の案内">
+    <div class="head"><img class="cat" src="img/cat_face.jpg" alt=""><h3>${C.esc(st.title)}</h3><span class="cnt">${i + 1} / ${C.TOUR_STEPS.length}</span></div>
+    <p>${C.esc(st.text)}</p>
+    <div class="row">${i === 0 ? '<button type="button" id="tourSkip">とばす</button>' : '<button type="button" id="tourBack">もどる</button>'}<button type="button" class="next" id="tourNext">${last ? "はじめる" : "つぎへ"}</button></div>
+  </div>`;
+  $("tourNext").onclick = () => { const n = C.tourNext(i); if (n === null) tourEnd(); else tourShow(n); };
+  if ($("tourSkip")) $("tourSkip").onclick = tourEnd;
+  if ($("tourBack")) $("tourBack").onclick = () => tourShow(C.tourPrev(i));
+}
+function tourEnd() {
+  tourAt = null;
+  document.querySelectorAll(".tourOn").forEach((e) => e.classList.remove("tourOn"));
+  $("tour").hidden = true;
+  $("tour").innerHTML = "";
+  localStorage.setItem(LS_TOUR, "done");
+  showTab("capture");
+}
+function tourStartIfFirst() { if (!localStorage.getItem(LS_TOUR) && tourAt === null) tourShow(0); }
+
+/* =========================================================
    日記(作物ごとのタイムライン)
    ========================================================= */
 let diaryCrop = C.ALL;
@@ -741,6 +791,7 @@ function openSettings() {
     <label class="bigBtn ghost" for="importInput">⬆ 書き出したファイルを読み込む</label>
     <input type="file" id="importInput" accept="application/json,.json" hidden>
     <p class="small" id="storageInfo"></p>
+    <button type="button" class="bigBtn ghost" id="tourAgain">📖 使い方を見る</button>
     <button type="button" class="bigBtn" id="setClose">閉じる</button>
     <p class="small" style="text-align:center">アイウォン 野菜の生育日記 試作 ${VERSION}</p>
   </div>`;
@@ -787,6 +838,7 @@ ${e.message}`);
       $("aiTest").textContent = "🤖 鍵を試す";
     }
   };
+  $("tourAgain").onclick = () => { sh.hidden = true; sh.innerHTML = ""; tourShow(0); };
   $("exportBtn").onclick = exportAll;
   $("importInput").onchange = importFile;
   $("setClose").onclick = () => { sh.hidden = true; sh.innerHTML = ""; render(); };
@@ -841,7 +893,7 @@ async function importFile(ev) {
 /* =========================================================
    起動
    ========================================================= */
-function hideSplash() { $("splash").classList.add("hide"); $("app").hidden = false; if (tab === "map") map?.invalidateSize(); }
+function hideSplash() { $("splashVid")?.pause(); $("splash").classList.add("hide"); $("app").hidden = false; if (tab === "map") map?.invalidateSize(); tourStartIfFirst(); }
 $("splash").addEventListener("click", hideSplash);
 (async () => {
   const t0 = Date.now();
@@ -853,7 +905,11 @@ $("splash").addEventListener("click", hideSplash);
   }
   navigator.storage?.persist?.(); // スマホが勝手に記録を消さないように頼む
   showTab("capture");
-  setTimeout(hideSplash, Math.max(0, SPLASH_MS - (Date.now() - t0)));
+  // 起動画面: 黒猫の動画が流れれば終わりまで、流れなければ(省電力など)絵のまま 4 秒
+  const vid = $("splashVid");
+  const playing = await vid.play().then(() => true).catch(() => false);
+  if (playing) vid.addEventListener("ended", hideSplash, { once: true });
+  setTimeout(hideSplash, Math.max(0, (playing ? SPLASH_VIDEO_MS : SPLASH_MS) - (Date.now() - t0)));
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(() => {});
 })();
 window.__aiwon = { addEntry, allEntries, deleteEntry, render, showTab, C }; // 試験・取材用の見本入れに使う
