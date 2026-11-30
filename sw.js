@@ -1,7 +1,7 @@
 // アイウォン 野菜の生育日記 の Service Worker(v0.2.0・2026-11-29。T-AIWON-NIKKI)
 // - アプリ本体は「まず取りに行き、取れなければ保存分」。新しい版がすぐ届き、電波が無くても開ける(基準点ナビと同じ作り)
 // - 地理院の航空写真タイルは「保存分があればそれ、無ければ取りに行って保存」。最大2,000枚まで残す
-const APP_CACHE = "aiwon-nikki-app-v12";
+const APP_CACHE = "aiwon-nikki-app-v13";
 const TILE_CACHE = "aiwon-nikki-tiles-v1";
 const TILE_MAX = 2000;
 const APP_FILES = [
