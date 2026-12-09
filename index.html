@@ -104,6 +104,15 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .lastShot img{width:84px;height:84px;object-fit:cover;border-radius:10px}
 .lastShot div{font-size:15px}
 
+/* ---------- 品目のワンポイントアドバイス ---------- */
+.advice{margin:12px;padding:14px 16px;background:#fff;border:2px solid var(--gold);border-radius:16px;font-size:15px;line-height:1.6}
+.advice.start{border-color:var(--green)}
+.advice-head{font-size:17px;font-weight:700;margin-bottom:6px}
+.advice-now{margin:4px 0}
+.advice-now.muted{color:var(--muted)}
+.advice-src{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+.advice-src a{color:var(--green-d)}
+
 /* ---------- 日記(タイムライン) ---------- */
 .summary{margin:12px;padding:14px 16px;background:linear-gradient(135deg,var(--green),var(--green-d));color:#fff;border-radius:16px}
 .summary b{font-size:24px}
@@ -225,8 +234,9 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 
 <script type="module">
 import * as C from "./core.js";
+import * as T from "./crop-tips.js";
 
-const VERSION = "v0.5.8";
+const VERSION = "v0.6.0";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
@@ -597,11 +607,40 @@ function cardHtml(e, dayNo) {
       <div class="meta">${e.lat != null ? "📍 撮った場所あり" : "📍 場所なし"}${dayNo ? ` ・ 記録 ${dayNo} 日目` : ""}</div>
     </div></div>`;
 }
+function adviceSourceHtml(tip) {
+  const labels = tip.sources.map((s) => (s.url ? `<a href="${C.esc(s.url)}" target="_blank" rel="noopener">${C.esc(s.label)}</a>` : C.esc(s.label))).join("・");
+  const note = tip.sources.map((s) => s.note).find(Boolean) || "";
+  return `<div class="advice-src">出典: ${labels}${note ? `(${C.esc(note)})` : ""}</div>`;
+}
+function adviceHtml(diaryCrop) {
+  const tip = T.findCropTip(diaryCrop);
+  if (!tip) return "";
+  const now = T.currentTasks(tip);
+  const nowHtml = now.length
+    ? now.map((t) => `<div class="advice-now"><b>今やること: ${C.esc(t.task)}</b>${t.note ? `<br>${C.esc(t.note)}` : ""}</div>`).join("")
+    : `<div class="advice-now muted">今の時期に合う作業の記載はありません</div>`;
+  return `<div class="advice"><div class="advice-head">🌱 ${C.esc(diaryCrop)} のワンポイント</div>${nowHtml}${adviceSourceHtml(tip)}</div>`;
+}
+function startGuideHtml(diaryCrop) {
+  const tip = T.findCropTip(diaryCrop);
+  if (!tip || !tip.start) return "";
+  const s = tip.start;
+  return `<div class="advice start">
+    <div class="advice-head">🌱 ${C.esc(diaryCrop)} を育てるには</div>
+    ${s.timing ? `<div><b>時期</b> ${C.esc(s.timing)}</div>` : ""}
+    ${s.prep ? `<div><b>準備</b> ${C.esc(s.prep)}</div>` : ""}
+    ${s.steps ? `<div><b>手順</b><br>${C.esc(s.steps).replace(/\n/g, "<br>")}</div>` : ""}
+    ${tip.pest ? `<div><b>病害虫</b> ${C.esc(tip.pest)}</div>` : ""}
+    ${adviceSourceHtml(tip)}
+  </div>`;
+}
 async function renderDiary() {
   const all = await allEntries();
   const list = C.cropsWithRecords(crops, all);
   if (diaryCrop !== C.ALL && !list.includes(diaryCrop)) diaryCrop = C.ALL;
+  const hasRecordsForCrop = diaryCrop !== C.ALL && all.some((e) => e.crop === diaryCrop);
   let html = `<div class="cropRow" id="diaryCrops"></div>`;
+  if (diaryCrop !== C.ALL) html += hasRecordsForCrop ? adviceHtml(diaryCrop) : startGuideHtml(diaryCrop) || adviceHtml(diaryCrop);
   if (!all.length) {
     html += `<div class="empty">まだ記録がありません。<br>「📷 撮る」から始めてください</div>`;
   } else if (diaryCrop === C.ALL) {
