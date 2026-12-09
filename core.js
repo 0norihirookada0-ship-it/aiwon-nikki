@@ -167,6 +167,32 @@ export function withLocation(entries) {
   return entries.filter((e) => Number.isFinite(e.lat) && Number.isFinite(e.lng));
 }
 
+/** 位置の無い記録だけ(地図に出ない記録の一覧用) */
+export function withoutLocation(entries) {
+  return entries.filter((e) => !(Number.isFinite(e.lat) && Number.isFinite(e.lng)));
+}
+
+/**
+ * 登録の瞬間に残す位置を決める。写真の EXIF に位置があればそちらを優先し、
+ * 無ければ端末の GPS(navigator.geolocation)、どちらも無ければ null(あとで地図から手で指す)。
+ * 戻り値: { lat, lng, accuracy, source:'exif'|'gps' } か null
+ */
+export function pickLocation({ exif = null, gps = null } = {}) {
+  if (exif && Number.isFinite(exif.lat) && Number.isFinite(exif.lng))
+    return { lat: exif.lat, lng: exif.lng, accuracy: exif.accuracy ?? null, source: "exif" };
+  if (gps && Number.isFinite(gps.lat) && Number.isFinite(gps.lng))
+    return { lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy ?? null, source: "gps" };
+  return null;
+}
+
+/** 一覧・地図に出す位置の説明。アルバムの写真を GPS(今の位置)で補ったときは目安と断る */
+export function locLabel(e) {
+  if (!Number.isFinite(e.lat) || !Number.isFinite(e.lng)) return "📍 場所なし";
+  if (e.locSource === "manual") return "📍 手で指した場所";
+  if (e.locSource === "gps" && e.source === "album") return "📍 今の位置(目安)";
+  return "📍 撮った場所あり";
+}
+
 /** 記録のある日付の一覧(新しい順) */
 export function daysOf(entries) {
   return [...new Set(entries.map((e) => dayKey(e.takenAt)).filter(Boolean))].sort().reverse();
