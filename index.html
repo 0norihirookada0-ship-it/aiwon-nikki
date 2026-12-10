@@ -187,7 +187,9 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .quick button.on{background:var(--gold);color:#fff}
 .sheet textarea{width:100%;border:2px solid var(--line);border-radius:12px;padding:10px;font-size:18px;min-height:70px;margin-top:10px}
 .cropEdit{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:19px}
-.cropEdit .x{margin-left:auto;background:#fff;color:var(--warn);border:2px solid var(--warn);border-radius:10px;padding:4px 12px;font-size:16px}
+.cropEdit .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cropEdit .featToggle{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted);white-space:nowrap}
+.cropEdit .x{background:#fff;color:var(--warn);border:2px solid var(--warn);border-radius:10px;padding:4px 12px;font-size:16px}
 .addRow{display:flex;gap:8px;margin-top:12px}
 .addRow input{flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;padding:10px;font-size:18px}
 .addRow button{background:var(--green);color:#fff;border:none;border-radius:12px;padding:10px 18px;font-size:18px}
@@ -244,7 +246,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 import * as C from "./core.js";
 import * as T from "./crop-tips.js";
 
-const VERSION = "v0.6.4";
+const VERSION = "v0.6.5";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
@@ -271,7 +273,7 @@ function loadCrops() {
   } catch {}
   return C.DEFAULT_CROPS.slice();
 }
-function saveCrops() { localStorage.setItem(LS_CROPS, JSON.stringify(crops)); }
+function saveCrops() { localStorage.setItem(LS_CROPS, JSON.stringify(crops)); pushCropsToRelay(); }
 let crops = loadCrops();
 function loadFeatured() {
   try {
@@ -303,6 +305,36 @@ function seedFeaturedCrops() {
   localStorage.setItem(LS_SEED_V, String(CROP_SEED_VERSION));
 }
 seedFeaturedCrops();
+
+/* ---- 作物の一覧を中継(共有データ)と合わせる。足した品目が他の端末(娘さんの端末など)にも出るように(2026-12-10 社長指示) ---- */
+async function postRelay(body) {
+  const r = await fetch(RELAY_URL, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), redirect: "follow" });
+  return r.json();
+}
+/** 今の作物一覧を共有データへ送る(待たない。失敗しても画面は動き続ける) */
+function pushCropsToRelay() {
+  if (!RELAY_URL) return;
+  postRelay(C.buildCropsSetRequest(crops)).catch((e) => console.warn("作物一覧を共有できませんでした", e));
+}
+/** 起動時に共有データと合わせる。無ければ今の一覧を元に作る。両方にある分は足し合わせる(消えて困るのは「外した」より「出ない」ほうなので、合わせるのは足し算) */
+async function syncCropsFromRelay() {
+  if (!RELAY_URL) return;
+  try {
+    const j = await postRelay(C.buildCropsGetRequest());
+    if (!j?.ok) return;
+    if (j.crops == null) return pushCropsToRelay();
+    const merged = C.sanitizeCropList([...new Set([...j.crops, ...crops])], crops);
+    const changed = JSON.stringify(merged) !== JSON.stringify(crops);
+    if (changed) {
+      crops = merged;
+      localStorage.setItem(LS_CROPS, JSON.stringify(crops));
+      render();
+    }
+    if (changed || JSON.stringify(j.crops) !== JSON.stringify(merged)) pushCropsToRelay(); // 他の端末にも合わせた一覧を返す
+  } catch (e) {
+    console.warn("作物一覧を取れませんでした", e);
+  }
+}
 function aiConf() { try { return JSON.parse(localStorage.getItem(LS_AI) || "{}"); } catch { return {}; } }
 
 let db;
@@ -979,7 +1011,10 @@ function openSettings() {
     ev.preventDefault();
     const next = C.addCrop(crops, $("newCrop").value);
     if (next.length === crops.length) return toast("名前が空か、もうあります");
-    crops = next; saveCrops(); $("newCrop").value = ""; renderCropList();
+    const added = next.find((c) => !crops.includes(c));
+    crops = next; saveCrops();
+    if (added) { featuredCrops.add(added); saveFeatured(); } // 足した品目は「今作っている」にする(畑に植えたところ、という前提)
+    $("newCrop").value = ""; renderCropList();
   };
   const aiForm = () => ({ key: $("aiKey").value.trim(), model: $("aiModel").value.trim(), off: !!$("aiOff")?.checked });
   $("aiSave").onclick = () => {
@@ -1026,7 +1061,15 @@ ${e.message}`);
   });
 }
 function renderCropList() {
-  $("cropList").innerHTML = crops.map((c) => `<div class="cropEdit">${C.esc(c)}<button type="button" class="x" data-v="${C.esc(c)}">外す</button></div>`).join("");
+  $("cropList").innerHTML = crops.map((c) => `<div class="cropEdit">
+    <span class="name">${C.esc(c)}</span>
+    <label class="featToggle"><input type="checkbox" class="feat" data-v="${C.esc(c)}" style="width:20px;height:20px" ${featuredCrops.has(c) ? "checked" : ""}> 今作っている</label>
+    <button type="button" class="x" data-v="${C.esc(c)}">外す</button>
+  </div>`).join("");
+  $("cropList").querySelectorAll(".feat").forEach((cb) => cb.addEventListener("change", () => {
+    if (cb.checked) featuredCrops.add(cb.dataset.v); else featuredCrops.delete(cb.dataset.v);
+    saveFeatured();
+  }));
   $("cropList").querySelectorAll(".x").forEach((b) => b.addEventListener("click", () => {
     if (crops.length <= 1) return toast("作物は 1 つ以上残してください");
     if (!confirm(`「${b.dataset.v}」を一覧から外しますか?(撮った記録は残ります)`)) return;
@@ -1086,6 +1129,7 @@ $("splash").addEventListener("click", hideSplash);
   }
   navigator.storage?.persist?.(); // スマホが勝手に記録を消さないように頼む
   showTab("capture");
+  syncCropsFromRelay(); // 他の端末で足された作物があれば取り込む(待たない)
   // 起動画面: 黒猫の動画が流れれば終わりまで、流れなければ(省電力など)絵のまま 4 秒
   const vid = $("splashVid");
   const playing = await vid.play().then(() => true).catch(() => false);
