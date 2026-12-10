@@ -8,6 +8,7 @@
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_CROPS = ["玉ねぎ", "白菜", "キャベツ", "大根", "じゃがいも"];
 export const ALL = "すべて";
+export const UNKNOWN_PERSON = "不明";
 
 // ---------------------------------------------------------------- 作物の一覧
 
@@ -68,6 +69,45 @@ export function rankCropPicker(crops, { counts = {}, inSeason = null, featured =
     }))
     .sort((a, b) => b.score - a.score || (counts[b.c] || 0) - (counts[a.c] || 0) || a.i - b.i)
     .map((x) => x.c);
+}
+
+// ---------------------------------------------------------------- 撮った人(2026-12-10 社長指示で追加)
+
+/** 記録から「撮った人」を取り出す(無い・空なら 不明) */
+export function personOf(e) {
+  return e?.by || UNKNOWN_PERSON;
+}
+
+/** 撮った人を足した新しい一覧。名前が空・同じ名前があるときは元のまま(作物名と同じ整え方) */
+export function addPerson(list, name) {
+  const n = normalizeCropName(name);
+  if (!n || list.includes(n)) return list.slice();
+  return [...list, n];
+}
+
+/** 撮った人を外した新しい一覧。作物とは違い、最後の 1 人も外せる(外しても 不明 として撮れる) */
+export function removePerson(list, name) {
+  return list.filter((p) => p !== name);
+}
+
+/** 記録に出てくる撮った人も含めた並び(一覧から外した人の記録も日記・地図で見えるように。不明は含めない) */
+export function peopleWithRecords(list, entries) {
+  const out = list.slice();
+  for (const e of entries) {
+    const p = personOf(e);
+    if (p !== UNKNOWN_PERSON && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+/** 撮った人ごとの記録の枚数(多いほど「よく使う」) */
+export function personUseCounts(people, entries) {
+  const counts = Object.fromEntries(people.map((p) => [p, 0]));
+  for (const e of entries) {
+    const p = personOf(e);
+    if (p in counts) counts[p] += 1;
+  }
+  return counts;
 }
 
 // ---------------------------------------------------------------- 日時(日本時間で固定。端末やCIの時刻帯に左右されない)
@@ -186,10 +226,13 @@ export function makeFinding({ ratio, prev, takenAt }) {
 
 // ---------------------------------------------------------------- 絞り込み・並べ方
 
-/** 作物と日付(dayKey)で絞る。crop・day が ALL か空なら絞らない */
-export function filterEntries(entries, { crop = ALL, day = ALL } = {}) {
+/** 作物・日付(dayKey)・撮った人で絞る。それぞれ ALL か空なら絞らない */
+export function filterEntries(entries, { crop = ALL, day = ALL, by = ALL } = {}) {
   return entries.filter(
-    (e) => (crop === ALL || !crop || e.crop === crop) && (day === ALL || !day || dayKey(e.takenAt) === day),
+    (e) =>
+      (crop === ALL || !crop || e.crop === crop) &&
+      (day === ALL || !day || dayKey(e.takenAt) === day) &&
+      (by === ALL || !by || personOf(e) === by),
   );
 }
 

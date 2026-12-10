@@ -86,6 +86,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .pickChips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;max-height:140px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .chip{flex:0 0 auto;border:2px solid var(--line);background:#fff;border-radius:999px;padding:10px 18px;font-size:18px;font-weight:700;color:var(--ink);white-space:nowrap}
 .chip.active{border-color:var(--green);background:var(--green);color:#fff}
+.chip.addChip{border-style:dashed;color:var(--green-d)}
 .bigBtn{display:block;width:calc(100% - 32px);margin:16px auto;background:var(--green);color:#fff;border:none;text-align:center;
   border-radius:18px;padding:24px 12px;font-size:24px;font-weight:700;box-shadow:0 4px 10px rgba(0,0,0,.18);cursor:pointer}
 .bigBtn:active{background:var(--green-d)}
@@ -224,7 +225,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
     <section class="panel" id="diaryPanel"></section>
     <section class="panel" id="mapPanel">
       <div id="leafletMap"></div>
-      <div class="mapBar"><div class="cropRow" id="mapCrops"></div><select id="mapDay" aria-label="日付で絞る"></select></div>
+      <div class="mapBar"><div class="cropRow" id="mapCrops"></div><div class="cropRow" id="mapPeople" hidden></div><select id="mapDay" aria-label="日付で絞る"></select></div>
       <button class="mapCount" id="mapCount" type="button"></button>
       <div class="noLocList" id="noLocList" hidden></div>
       <button class="locBtn" id="mapLoc" type="button" aria-label="いまいる所">📍</button>
@@ -246,7 +247,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 import * as C from "./core.js";
 import * as T from "./crop-tips.js";
 
-const VERSION = "v0.6.5";
+const VERSION = "v0.6.6";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
@@ -263,6 +264,8 @@ const LS_CROPS = "aiwon_nikki_crops_v1";
 const LS_FEATURED = "aiwon_nikki_featured_v1"; // 「今作っている」作物名の一覧(記録が無くても選ぶ一覧の先頭側に出す)
 const LS_SEED_V = "aiwon_nikki_crop_seed_v"; // 社長指示で今作っている作物を一度だけ足す仕組みの版
 const LS_AI = "aiwon_nikki_ai_v1"; // { key, model, off } … 自分の鍵はこのスマホの中だけ。off = AI の一言を使わない
+const LS_PEOPLE = "aiwon_nikki_people_v1"; // 撮った人の名前の一覧(端末ごと。社員名から選ぶ・増やせる)
+const LS_LAST_PERSON = "aiwon_nikki_last_person_v1"; // 一度選んだ名前を次回から自動で入れる
 const PHOTO_MAX = 1600;
 const THUMB_MAX = 480;
 
@@ -334,6 +337,26 @@ async function syncCropsFromRelay() {
   } catch (e) {
     console.warn("作物一覧を取れませんでした", e);
   }
+}
+
+// 撮った人(社長指示 2026-12-10)。候補の名簿が確からしく見つからなかったので、まずは空で始め、
+// 設定・撮る画面の「＋追加」から増やせるようにしてある(既存の記録は by が無く、不明として扱う)。
+function loadPeople() {
+  try {
+    const a = JSON.parse(localStorage.getItem(LS_PEOPLE) || "null");
+    if (Array.isArray(a)) return a;
+  } catch {}
+  return [];
+}
+function savePeople() { localStorage.setItem(LS_PEOPLE, JSON.stringify(people)); }
+let people = loadPeople();
+function loadLastPerson() { return localStorage.getItem(LS_LAST_PERSON) || ""; }
+function saveLastPerson(name) { localStorage.setItem(LS_LAST_PERSON, name || ""); }
+let pickedPerson = loadLastPerson();
+/** 撮った人の名前を新しく聞く(すでにある名前はそのまま選ぶ) */
+function promptAddPerson(cb) {
+  const name = C.normalizeCropName(window.prompt("撮った人の名前を入れてください(例: 垣外中)") || "");
+  if (name) cb(name);
 }
 function aiConf() { try { return JSON.parse(localStorage.getItem(LS_AI) || "{}"); } catch { return {}; } }
 
@@ -457,7 +480,7 @@ function cropChipHtml(c, current) {
  * pinned(「すべて」など)は検索で絞り込まれず、常に先頭に出る。rank(よく使う・今の時期)があれば先頭寄りに並べる。
  */
 function chipRow(el, list, current, onPick, opts = {}) {
-  const { pinned = [], rank = {} } = opts;
+  const { pinned = [], rank = {}, placeholder = "作物名で探す" } = opts;
   const showSearch = list.length > 8;
   const draw = () => {
     const query = pickerQuery.get(el.id) || "";
@@ -466,7 +489,7 @@ function chipRow(el, list, current, onPick, opts = {}) {
     el.querySelectorAll(".pickChips .chip").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.v)));
     if (!query) el.querySelector(".chip.active")?.scrollIntoView({ block: "nearest" });
   };
-  el.innerHTML = `${showSearch ? `<div class="pickSearch"><input type="search" inputmode="search" placeholder="作物名で探す" value="${C.esc(pickerQuery.get(el.id) || "")}"></div>` : ""}<div class="pickChips"></div>`;
+  el.innerHTML = `${showSearch ? `<div class="pickSearch"><input type="search" inputmode="search" placeholder="${C.esc(placeholder)}" value="${C.esc(pickerQuery.get(el.id) || "")}"></div>` : ""}<div class="pickChips"></div>`;
   draw();
   el.querySelector(".pickSearch input")?.addEventListener("input", (ev) => { pickerQuery.set(el.id, ev.target.value); draw(); });
 }
@@ -478,11 +501,15 @@ let pickedCrop = crops[0];
 function cropGridChip(c, counts, current) {
   return `<button type="button" class="chip ${c === current ? "active" : ""}" data-v="${C.esc(c)}">${C.esc(c)}<small>${counts[c] ? `${counts[c]} 枚` : "まだ無し"}</small></button>`;
 }
+function personChipHtml(name, current) {
+  return `<button type="button" class="chip ${name === current ? "active" : ""}" data-v="${C.esc(name)}">${C.esc(name)}</button>`;
+}
 async function renderCapture() {
   if (!crops.includes(pickedCrop)) pickedCrop = crops[0];
   const all = await allEntries();
   const counts = C.cropUseCounts(crops, all);
   const inSeason = inSeasonSet(crops);
+  const personCounts = C.personUseCounts(people, all);
   const last = C.newestFirst(all)[0];
   const showSearch = crops.length > 8;
   const drawGrid = () => {
@@ -491,11 +518,36 @@ async function renderCapture() {
     $("cropGrid").innerHTML = ranked.map((c) => cropGridChip(c, counts, pickedCrop)).join("");
     $("cropGrid").querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => { pickedCrop = b.dataset.v; renderCapture(); }));
   };
+  const showPersonSearch = people.length > 8;
+  const drawPeople = () => {
+    const query = pickerQuery.get("capturePerson") || "";
+    const ranked = C.rankCropPicker(people, { counts: personCounts, query });
+    const current = pickedPerson || C.UNKNOWN_PERSON;
+    $("personChips").innerHTML =
+      [C.UNKNOWN_PERSON, ...ranked].map((p) => personChipHtml(p, current)).join("") +
+      `<button type="button" class="chip addChip" id="personAddChip">＋追加</button>`;
+    $("personChips").querySelectorAll(".chip").forEach((b) => {
+      if (b.id === "personAddChip") return;
+      b.addEventListener("click", () => {
+        pickedPerson = b.dataset.v === C.UNKNOWN_PERSON ? "" : b.dataset.v;
+        saveLastPerson(pickedPerson);
+        drawPeople();
+      });
+    });
+    $("personAddChip").addEventListener("click", () => promptAddPerson((name) => {
+      people = C.addPerson(people, name); savePeople();
+      pickedPerson = name; saveLastPerson(pickedPerson);
+      drawPeople();
+    }));
+  };
   panels.capture.innerHTML = `
     <div class="sectionTtl">① 作物を選ぶ</div>
     ${showSearch ? `<div class="pickSearch"><input type="search" inputmode="search" id="cropSearch" placeholder="作物名で探す" value="${C.esc(pickerQuery.get("capture") || "")}"></div>` : ""}
     <div class="cropGrid ${crops.length > 4 ? "many" : ""}" id="cropGrid"></div>
-    <div class="sectionTtl">② 撮る</div>
+    <div class="sectionTtl">② 撮った人(任意)</div>
+    ${showPersonSearch ? `<div class="pickSearch"><input type="search" inputmode="search" id="personSearch" placeholder="名前で探す" value="${C.esc(pickerQuery.get("capturePerson") || "")}"></div>` : ""}
+    <div class="pickChips" id="personChips"></div>
+    <div class="sectionTtl">③ 撮る</div>
     <label class="bigBtn" for="camInput">📷 ${C.esc(pickedCrop)}を撮る</label>
     <input type="file" id="camInput" accept="image/*" capture="environment">
     <label class="albumLink" for="albumInput">撮ってある写真から選ぶ</label>
@@ -504,7 +556,9 @@ async function renderCapture() {
     ${last ? `<div class="sectionTtl">さいごの記録</div><div class="lastShot" id="lastShot"><img src="${thumbUrl(last)}" alt=""><div><b>${C.esc(last.crop)}</b> ${C.fmtDayTime(last.takenAt)}<br>${C.esc(last.finding || "")}</div></div>` : ""}
   `;
   drawGrid();
+  drawPeople();
   $("cropSearch")?.addEventListener("input", (ev) => { pickerQuery.set("capture", ev.target.value); drawGrid(); });
+  $("personSearch")?.addEventListener("input", (ev) => { pickerQuery.set("capturePerson", ev.target.value); drawPeople(); });
   $("camInput").addEventListener("change", (ev) => onFiles(ev, "phone"));
   $("albumInput").addEventListener("change", (ev) => onFiles(ev, "album"));
   $("lastShot")?.addEventListener("click", () => openViewer(last.id));
@@ -518,7 +572,7 @@ async function onFiles(ev, source) {
   // 選ぶときに位置を消すことがあるため、どの経路でも GPS を試す)
   const gpsP = getLocation();
   if (source === "phone") {
-    const prepared = await prepare(files[0], pickedCrop, source, await gpsP);
+    const prepared = await prepare(files[0], pickedCrop, source, await gpsP, pickedPerson);
     if (!prepared) return;
     return openShotSheet(prepared);
   }
@@ -526,7 +580,7 @@ async function onFiles(ev, source) {
   const gps = await gpsP;
   let n = 0;
   for (const f of files) {
-    const p = await prepare(f, pickedCrop, source, gps);
+    const p = await prepare(f, pickedCrop, source, gps, pickedPerson);
     if (!p) continue;
     await saveShot(p, "");
     n++;
@@ -535,14 +589,14 @@ async function onFiles(ev, source) {
   showTab("diary");
 }
 
-async function prepare(file, crop, source, gpsLoc) {
+async function prepare(file, crop, source, gpsLoc, by) {
   try {
     const img = await loadImage(file);
     const [photo, thumb] = await Promise.all([toBlob(scaled(img, PHOTO_MAX)), toBlob(scaled(img, THUMB_MAX), 0.78)]);
     const ex = C.readExif(await file.slice(0, 256 * 1024).arrayBuffer());
     const takenAt = ex.takenAt || new Date(file.lastModified || Date.now()).toISOString();
     const loc = C.pickLocation({ exif: ex.lat != null ? { lat: ex.lat, lng: ex.lng, accuracy: null } : null, gps: gpsLoc });
-    return { crop, source, photo, thumb, ratio: ratioOf(img), takenAt, loc };
+    return { crop, source, photo, thumb, ratio: ratioOf(img), takenAt, loc, by: by || null };
   } catch (e) {
     alert(`写真を読めませんでした: ${e.message}`);
     return null;
@@ -553,7 +607,7 @@ async function saveShot(p, memo) {
   const all = await allEntries();
   const prev = C.previousOf(all, p.crop, p.takenAt);
   const entry = {
-    crop: p.crop, takenAt: p.takenAt, source: p.source,
+    crop: p.crop, takenAt: p.takenAt, source: p.source, by: p.by || null,
     lat: p.loc?.lat ?? null, lng: p.loc?.lng ?? null, accuracy: p.loc?.accuracy ?? null, locSource: p.loc?.source ?? null,
     memo, greenRatio: p.ratio, finding: C.makeFinding({ ratio: p.ratio, prev, takenAt: p.takenAt }),
     aiFinding: "", photo: p.photo, thumb: p.thumb,
@@ -642,6 +696,38 @@ function openLocationPicker(initial, onConfirm) {
   const close = () => { sh.hidden = true; sh.innerHTML = ""; if (lpMap) { lpMap.remove(); lpMap = null; lpMarker = null; } };
   $("locPickCancel").onclick = close;
   $("locPickOk").onclick = () => { const p = picked; close(); if (p) onConfirm(p); };
+}
+
+/** ---- 撮った人を選ぶ(一覧から・新しい名前も)。既存の記録にあとから名前を付けるときにも使う ---- */
+function openPersonPickerSheet(current, onConfirm) {
+  const sh = $("sheet");
+  sh.hidden = false;
+  const close = () => { sh.hidden = true; sh.innerHTML = ""; };
+  const draw = () => {
+    const query = pickerQuery.get("personSheet") || "";
+    const ranked = C.rankCropPicker(people, { query });
+    sh.querySelector("#personSheetChips").innerHTML =
+      [C.UNKNOWN_PERSON, ...ranked].map((p) => personChipHtml(p, current || C.UNKNOWN_PERSON)).join("") +
+      `<button type="button" class="chip addChip" id="personSheetAdd">＋追加</button>`;
+    sh.querySelectorAll("#personSheetChips .chip").forEach((b) => {
+      if (b.id === "personSheetAdd") return;
+      b.addEventListener("click", () => { const v = b.dataset.v === C.UNKNOWN_PERSON ? null : b.dataset.v; close(); onConfirm(v); });
+    });
+    $("personSheetAdd").addEventListener("click", () => promptAddPerson((name) => {
+      people = C.addPerson(people, name); savePeople();
+      close();
+      onConfirm(name);
+    }));
+  };
+  sh.innerHTML = `<div class="sheet">
+    <h2>📷 撮った人</h2>
+    ${people.length > 8 ? `<div class="pickSearch"><input type="search" inputmode="search" id="personSheetSearch" placeholder="名前で探す" value="${C.esc(pickerQuery.get("personSheet") || "")}"></div>` : ""}
+    <div class="pickChips" id="personSheetChips"></div>
+    <button type="button" class="bigBtn ghost" id="personSheetCancel">やめる</button>
+  </div>`;
+  draw();
+  $("personSheetSearch")?.addEventListener("input", (ev) => { pickerQuery.set("personSheet", ev.target.value); draw(); });
+  $("personSheetCancel").onclick = close;
 }
 
 /* ---- AI の所見(任意・Gemini の無料枠。鍵が無ければ何もしない) ---- */
@@ -736,6 +822,7 @@ function tourStartIfFirst() { if (!localStorage.getItem(LS_TOUR) && tourAt === n
    日記(作物ごとのタイムライン)
    ========================================================= */
 let diaryCrop = C.ALL;
+let diaryPerson = C.ALL;
 function cardHtml(e, dayNo) {
   return `<div class="card" data-id="${e.id}">
     <img class="thumb" loading="lazy" src="${thumbUrl(e)}" alt="">
@@ -744,7 +831,7 @@ function cardHtml(e, dayNo) {
       ${e.finding ? `<div class="find">🌱 ${C.esc(e.finding)}</div>` : ""}
       ${e.aiFinding ? `<div class="find ai">🤖 ${C.esc(e.aiFinding)}</div>` : ""}
       ${e.memo ? `<div class="memo">📝 ${C.esc(e.memo)}</div>` : ""}
-      <div class="meta">${C.locLabel(e)}${dayNo ? ` ・ 記録 ${dayNo} 日目` : ""}</div>
+      <div class="meta">${C.locLabel(e)} ・ 📷 ${C.esc(C.personOf(e))}${dayNo ? ` ・ 記録 ${dayNo} 日目` : ""}</div>
     </div></div>`;
 }
 /** 作物の選択一覧の並び替え用: 今の時期にやる作業がある作物名の集合 */
@@ -782,22 +869,26 @@ async function renderDiary() {
   const all = await allEntries();
   const list = C.cropsWithRecords(crops, all);
   if (diaryCrop !== C.ALL && !list.includes(diaryCrop)) diaryCrop = C.ALL;
+  const peopleList = C.peopleWithRecords(people, all);
+  if (diaryPerson !== C.ALL && diaryPerson !== C.UNKNOWN_PERSON && !peopleList.includes(diaryPerson)) diaryPerson = C.ALL;
+  const byPerson = C.filterEntries(all, { by: diaryPerson });
   const hasRecordsForCrop = diaryCrop !== C.ALL && all.some((e) => e.crop === diaryCrop);
   let html = `<div class="cropRow" id="diaryCrops"></div>`;
+  if (peopleList.length) html += `<div class="cropRow" id="diaryPeople"></div>`;
   if (diaryCrop !== C.ALL) html += hasRecordsForCrop ? adviceHtml(diaryCrop) : startGuideHtml(diaryCrop) || adviceHtml(diaryCrop);
-  if (!all.length) {
-    html += `<div class="empty">まだ記録がありません。<br>「📷 撮る」から始めてください</div>`;
+  if (!byPerson.length) {
+    html += `<div class="empty">${!all.length ? "まだ記録がありません。<br>「📷 撮る」から始めてください" : "この絞り込みの記録はまだありません"}</div>`;
   } else if (diaryCrop === C.ALL) {
     const byDay = new Map();
-    for (const e of C.newestFirst(all)) {
+    for (const e of C.newestFirst(byPerson)) {
       const k = C.dayKey(e.takenAt);
       if (!byDay.has(k)) byDay.set(k, []);
       byDay.get(k).push(e);
     }
-    html += `<div class="summary"><b>${all.length}</b> 枚の記録<div class="row"><span>作物 ${new Set(all.map((e) => e.crop)).size} 種類</span><span>${byDay.size} 日分</span></div></div>`;
+    html += `<div class="summary"><b>${byPerson.length}</b> 枚の記録<div class="row"><span>作物 ${new Set(byPerson.map((e) => e.crop)).size} 種類</span><span>${byDay.size} 日分</span></div></div>`;
     for (const [, es] of byDay) html += `<div class="dayHead">${C.fmtDay(es[0].takenAt)}</div>${es.map((e) => cardHtml(e)).join("")}`;
   } else {
-    const tl = C.timeline(all, diaryCrop);
+    const tl = C.timeline(byPerson, diaryCrop);
     if (!tl.count) {
       html += `<div class="empty">${C.esc(diaryCrop)}の記録はまだありません</div>`;
     } else {
@@ -814,6 +905,13 @@ async function renderDiary() {
     pinned: [C.ALL],
     rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list), featured: featuredCrops },
   });
+  if (peopleList.length) {
+    chipRow($("diaryPeople"), peopleList, diaryPerson, (v) => { diaryPerson = v; renderDiary(); }, {
+      pinned: [C.ALL, C.UNKNOWN_PERSON],
+      rank: { counts: C.personUseCounts(peopleList, all) },
+      placeholder: "名前で探す",
+    });
+  }
   panels.diary.querySelectorAll(".card").forEach((el) => el.addEventListener("click", () => openViewer(Number(el.dataset.id))));
 }
 
@@ -831,6 +929,7 @@ async function openViewer(id) {
       ${e.aiFinding ? `<div class="find ai">🤖 ${C.esc(e.aiFinding)}</div>` : ""}
       ${e.memo ? `<div class="memo">📝 ${C.esc(e.memo)}</div>` : ""}
       <div class="meta" id="vLocLine">${C.locLabel(e)}${e.lat == null ? ` <button type="button" id="vLocPick">📍 位置を付ける</button>` : ""}</div>
+      <div class="meta" id="vPersonLine">📷 撮った人: ${C.esc(C.personOf(e))} <button type="button" id="vPersonPick">変える</button></div>
     </div>`;
   const close = () => { v.hidden = true; v.innerHTML = ""; };
   $("vClose").onclick = close;
@@ -839,6 +938,15 @@ async function openViewer(id) {
     const cur = await getEntry(id);
     if (!cur) return;
     cur.lat = pos.lat; cur.lng = pos.lng; cur.accuracy = null; cur.locSource = "manual";
+    await putEntry(cur);
+    close();
+    openViewer(id);
+    if (tab === "map") renderMap(); else if (tab === "diary") renderDiary();
+  }));
+  $("vPersonPick")?.addEventListener("click", () => openPersonPickerSheet(e.by, async (name) => {
+    const cur = await getEntry(id);
+    if (!cur) return;
+    cur.by = name;
     await putEntry(cur);
     close();
     openViewer(id);
@@ -857,7 +965,7 @@ async function openViewer(id) {
    地図(地理院の航空写真。基準点ナビと同じタイル)
    ========================================================= */
 let map, pinLayer, meMarker;
-let mapCrop = C.ALL, mapDay = C.ALL, focusId = null, showNoLoc = false;
+let mapCrop = C.ALL, mapDay = C.ALL, mapPerson = C.ALL, focusId = null, showNoLoc = false;
 const PIN_COLORS = ["#d9352b", "#2b6b3f", "#b3362b", "#2e6fb3", "#7a4bb3", "#d16a1d", "#1f8a8a", "#8a5a2b"];
 function cropColor(crop, list) { return PIN_COLORS[Math.max(0, list.indexOf(crop)) % PIN_COLORS.length]; }
 function ensureMap() {
@@ -888,7 +996,17 @@ async function renderMap() {
     pinned: [C.ALL],
     rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list), featured: featuredCrops },
   });
-  const byCrop = C.filterEntries(all, { crop: mapCrop });
+  const peopleList = C.peopleWithRecords(people, all);
+  if (mapPerson !== C.ALL && mapPerson !== C.UNKNOWN_PERSON && !peopleList.includes(mapPerson)) mapPerson = C.ALL;
+  $("mapPeople").hidden = !peopleList.length;
+  if (peopleList.length) {
+    chipRow($("mapPeople"), peopleList, mapPerson, (v) => { mapPerson = v; renderMap(); }, {
+      pinned: [C.ALL, C.UNKNOWN_PERSON],
+      rank: { counts: C.personUseCounts(peopleList, all) },
+      placeholder: "名前で探す",
+    });
+  }
+  const byCrop = C.filterEntries(all, { crop: mapCrop, by: mapPerson });
   const days = C.daysOf(byCrop);
   if (mapDay !== C.ALL && !days.includes(mapDay)) mapDay = C.ALL;
   $("mapDay").innerHTML = [`<option value="${C.ALL}">すべての日</option>`, ...days.map((d) => `<option value="${d}">${C.fmtDay(`${d}T12:00:00+09:00`)}</option>`)].join("");
@@ -913,6 +1031,7 @@ async function renderMap() {
     m.bindPopup(`<div class="pinPop"><div class="t">${C.fmtFull(e.takenAt)}<br>にここで撮った写真</div>
       <img src="${thumbUrl(e)}" alt="">
       <span class="badge" style="margin:0;background:${cropColor(e.crop, list)}">${C.esc(e.crop)}</span>
+      <div>📷 ${C.esc(C.personOf(e))}</div>
       ${e.finding ? `<div>🌱 ${C.esc(e.finding)}</div>` : ""}${e.memo ? `<div>📝 ${C.esc(e.memo)}</div>` : ""}
       <a href="#" data-open="${e.id}">大きく見る</a></div>`,
       { maxWidth: 240, autoPanPaddingTopLeft: L.point(10, 130), autoPanPaddingBottomRight: L.point(10, 70) }); // 上の絞り込みの帯に隠れないように
@@ -986,6 +1105,11 @@ function openSettings() {
     <form class="addRow" id="addCrop"><input id="newCrop" placeholder="足す作物(例: ほうれん草)" maxlength="20"><button type="submit">足す</button></form>
     <p class="small">外しても、撮った記録は消えません。</p>
 
+    <h2 style="margin-top:22px">撮った人</h2>
+    <div id="personList"></div>
+    <form class="addRow" id="addPerson"><input id="newPerson" placeholder="足す名前(例: 垣外中)" maxlength="20"><button type="submit">足す</button></form>
+    <p class="small">外しても、撮った記録の名前は消えません(その記録は「不明」にはなりません)。名前を付けていない記録は「不明」のままです。</p>
+
     <h2 style="margin-top:22px">AI の一言(試験中)</h2>
     ${RELAY_URL ? `<p class="small">撮るたびに縮めた写真を Google の AI(Gemini)に送り、一言(🤖)が付きます。鍵を入れる必要はありません。無料の枠では Google が送った中身を改善に使うことがあるので、畑だけを撮ってください。</p>
     <label class="small" style="display:flex;gap:10px;align-items:center;font-size:17px;margin:10px 0"><input type="checkbox" id="aiOff" style="width:26px;height:26px" ${ai.off ? "checked" : ""}> AI の一言を使わない(写真を送らない)</label>
@@ -1015,6 +1139,13 @@ function openSettings() {
     crops = next; saveCrops();
     if (added) { featuredCrops.add(added); saveFeatured(); } // 足した品目は「今作っている」にする(畑に植えたところ、という前提)
     $("newCrop").value = ""; renderCropList();
+  };
+  renderPersonList();
+  $("addPerson").onsubmit = (ev) => {
+    ev.preventDefault();
+    const next = C.addPerson(people, $("newPerson").value);
+    if (next.length === people.length) return toast("名前が空か、もうあります");
+    people = next; savePeople(); $("newPerson").value = ""; renderPersonList();
   };
   const aiForm = () => ({ key: $("aiKey").value.trim(), model: $("aiModel").value.trim(), off: !!$("aiOff")?.checked });
   $("aiSave").onclick = () => {
@@ -1076,6 +1207,16 @@ function renderCropList() {
     crops = C.removeCrop(crops, b.dataset.v); saveCrops();
     featuredCrops.delete(b.dataset.v); saveFeatured();
     renderCropList();
+  }));
+}
+function renderPersonList() {
+  if (!people.length) { $("personList").innerHTML = `<p class="small">まだ誰もいません。下から足してください。</p>`; return; }
+  $("personList").innerHTML = people.map((p) => `<div class="cropEdit">${C.esc(p)}<button type="button" class="x" data-v="${C.esc(p)}">外す</button></div>`).join("");
+  $("personList").querySelectorAll(".x").forEach((b) => b.addEventListener("click", () => {
+    if (!confirm(`「${b.dataset.v}」を一覧から外しますか?(撮った記録の名前は残ります)`)) return;
+    people = C.removePerson(people, b.dataset.v); savePeople();
+    if (pickedPerson === b.dataset.v) { pickedPerson = ""; saveLastPerson(""); }
+    renderPersonList();
   }));
 }
 async function exportAll() {
