@@ -39,6 +39,32 @@ export function cropsWithRecords(list, entries) {
   return out;
 }
 
+/** 作物ごとの記録の枚数(多いほど「よく使う」) */
+export function cropUseCounts(crops, entries) {
+  const counts = Object.fromEntries(crops.map((c) => [c, 0]));
+  for (const e of entries) if (e.crop in counts) counts[e.crop] += 1;
+  return counts;
+}
+
+/**
+ * 作物の選択一覧を並べる・文字で絞り込む(品目が増えたときの一覧用。T-AIWON-NIKKI 2026-12-10)。
+ * counts: 作物名→記録の枚数。inSeason: 今の時期にやる作業がある作物名の集合。
+ * よく使う(記録あり)・今の時期の品目を先頭にし、どちらも無ければ元の並びのまま。
+ * query があれば、前後の空白・区切り記号を無視した部分一致だけ残す。
+ */
+export function rankCropPicker(crops, { counts = {}, inSeason = null, query = "" } = {}) {
+  const norm = (s) =>
+    String(s ?? "")
+      .replace(/[\s　・･]+/g, "")
+      .toLowerCase();
+  const q = norm(query);
+  const filtered = q ? crops.filter((c) => norm(c).includes(q)) : crops.slice();
+  return filtered
+    .map((c, i) => ({ c, i, score: (inSeason?.has(c) ? 2 : 0) + (counts[c] > 0 ? 1 : 0) }))
+    .sort((a, b) => b.score - a.score || (counts[b.c] || 0) - (counts[a.c] || 0) || a.i - b.i)
+    .map((x) => x.c);
+}
+
 // ---------------------------------------------------------------- 日時(日本時間で固定。端末やCIの時刻帯に左右されない)
 
 const JST_MS = 9 * 3600 * 1000;

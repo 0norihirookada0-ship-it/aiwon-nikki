@@ -79,8 +79,11 @@ nav#tabs button{flex:1;border:none;background:none;display:flex;flex-direction:c
 nav#tabs button .ic{font-size:28px;line-height:1}
 nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gold-l)}
 
-/* ---------- 共通部品 ---------- */
-.cropRow{display:flex;gap:8px;overflow-x:auto;padding:12px;background:var(--panel);border-bottom:1px solid var(--line);scrollbar-width:none}
+/* ---------- 共通部品(作物を選ぶ一覧。品目が多いときは検索欄+縦スクロールの箱に収める) ---------- */
+.cropRow{background:var(--panel);border-bottom:1px solid var(--line)}
+.pickSearch{padding:10px 12px 0}
+.pickSearch input{width:100%;box-sizing:border-box;border:2px solid var(--line);border-radius:12px;padding:10px 14px;font-size:16px;background:#fff;color:var(--ink);font-family:inherit}
+.pickChips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;max-height:140px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .chip{flex:0 0 auto;border:2px solid var(--line);background:#fff;border-radius:999px;padding:10px 18px;font-size:18px;font-weight:700;color:var(--ink);white-space:nowrap}
 .chip.active{border-color:var(--green);background:var(--green);color:#fff}
 .bigBtn{display:block;width:calc(100% - 32px);margin:16px auto;background:var(--green);color:#fff;border:none;text-align:center;
@@ -93,7 +96,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .sectionTtl{font-size:16px;font-weight:700;color:var(--muted);margin:18px 16px 6px}
 
 /* ---------- 撮るタブ ---------- */
-.cropGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px}
+.cropGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px 14px;max-height:280px;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .cropGrid .chip{border-radius:16px;padding:18px 6px;font-size:22px;text-align:center}
 .cropGrid .chip small{display:block;font-size:13px;font-weight:400;opacity:.85}
 .cropGrid.many{grid-template-columns:1fr 1fr 1fr;gap:8px}
@@ -135,6 +138,8 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .mapBar{position:absolute;top:8px;left:8px;right:8px;z-index:500;display:flex;flex-direction:column;gap:6px;pointer-events:none}
 .mapBar>*{pointer-events:auto}
 .mapBar .cropRow{background:transparent;border:none;padding:0}
+.mapBar .pickSearch{padding:0 0 6px}
+.mapBar .pickChips{padding:0;max-height:104px}
 .mapBar .chip{background:rgba(255,255,255,.95);padding:8px 14px;font-size:16px}
 .mapBar .chip.active{background:var(--green)}
 .mapBar select{align-self:flex-start;border:2px solid var(--green);border-radius:12px;background:#fff;padding:8px 12px;font-size:17px;font-weight:700}
@@ -239,7 +244,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 import * as C from "./core.js";
 import * as T from "./crop-tips.js";
 
-const VERSION = "v0.6.1";
+const VERSION = "v0.6.2";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
@@ -377,24 +382,55 @@ function render() {
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
-function chipRow(el, list, current, onPick) {
-  el.innerHTML = list.map((c) => `<button type="button" class="chip ${c === current ? "active" : ""}" data-v="${C.esc(c)}">${C.esc(c)}</button>`).join("");
-  el.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.v)));
-  el.querySelector(".chip.active")?.scrollIntoView({ inline: "center", block: "nearest" });
+// 作物を選ぶチップの箱(diaryCrops・mapCrops・cmpCrops)の検索欄の入力を、再描画をまたいで覚えておく
+const pickerQuery = new Map();
+function cropChipHtml(c, current) {
+  return `<button type="button" class="chip ${c === current ? "active" : ""}" data-v="${C.esc(c)}">${C.esc(c)}</button>`;
+}
+/**
+ * 作物を選ぶチップの一覧。品目が多いとき(9つ以上)は上に検索欄を出す。
+ * チップは画面に収まる高さの箱に入れ、箱の中を指で縦スクロールする(iPhone Safari でも動く -webkit-overflow-scrolling)。
+ * pinned(「すべて」など)は検索で絞り込まれず、常に先頭に出る。rank(よく使う・今の時期)があれば先頭寄りに並べる。
+ */
+function chipRow(el, list, current, onPick, opts = {}) {
+  const { pinned = [], rank = {} } = opts;
+  const showSearch = list.length > 8;
+  const draw = () => {
+    const query = pickerQuery.get(el.id) || "";
+    const base = C.rankCropPicker(list, { ...rank, query });
+    el.querySelector(".pickChips").innerHTML = [...pinned, ...base].map((c) => cropChipHtml(c, current)).join("");
+    el.querySelectorAll(".pickChips .chip").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.v)));
+    if (!query) el.querySelector(".chip.active")?.scrollIntoView({ block: "nearest" });
+  };
+  el.innerHTML = `${showSearch ? `<div class="pickSearch"><input type="search" inputmode="search" placeholder="作物名で探す" value="${C.esc(pickerQuery.get(el.id) || "")}"></div>` : ""}<div class="pickChips"></div>`;
+  draw();
+  el.querySelector(".pickSearch input")?.addEventListener("input", (ev) => { pickerQuery.set(el.id, ev.target.value); draw(); });
 }
 
 /* =========================================================
    撮る
    ========================================================= */
 let pickedCrop = crops[0];
+function cropGridChip(c, counts, current) {
+  return `<button type="button" class="chip ${c === current ? "active" : ""}" data-v="${C.esc(c)}">${C.esc(c)}<small>${counts[c] ? `${counts[c]} 枚` : "まだ無し"}</small></button>`;
+}
 async function renderCapture() {
   if (!crops.includes(pickedCrop)) pickedCrop = crops[0];
   const all = await allEntries();
-  const counts = Object.fromEntries(crops.map((c) => [c, all.filter((e) => e.crop === c).length]));
+  const counts = C.cropUseCounts(crops, all);
+  const inSeason = inSeasonSet(crops);
   const last = C.newestFirst(all)[0];
+  const showSearch = crops.length > 8;
+  const drawGrid = () => {
+    const query = pickerQuery.get("capture") || "";
+    const ranked = C.rankCropPicker(crops, { counts, inSeason, query });
+    $("cropGrid").innerHTML = ranked.map((c) => cropGridChip(c, counts, pickedCrop)).join("");
+    $("cropGrid").querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => { pickedCrop = b.dataset.v; renderCapture(); }));
+  };
   panels.capture.innerHTML = `
     <div class="sectionTtl">① 作物を選ぶ</div>
-    <div class="cropGrid ${crops.length > 4 ? "many" : ""}">${crops.map((c) => `<button type="button" class="chip ${c === pickedCrop ? "active" : ""}" data-v="${C.esc(c)}">${C.esc(c)}<small>${counts[c] ? `${counts[c]} 枚` : "まだ無し"}</small></button>`).join("")}</div>
+    ${showSearch ? `<div class="pickSearch"><input type="search" inputmode="search" id="cropSearch" placeholder="作物名で探す" value="${C.esc(pickerQuery.get("capture") || "")}"></div>` : ""}
+    <div class="cropGrid ${crops.length > 4 ? "many" : ""}" id="cropGrid"></div>
     <div class="sectionTtl">② 撮る</div>
     <label class="bigBtn" for="camInput">📷 ${C.esc(pickedCrop)}を撮る</label>
     <input type="file" id="camInput" accept="image/*" capture="environment">
@@ -403,7 +439,8 @@ async function renderCapture() {
     <p class="hint">撮った場所と日時は自動で残ります</p>
     ${last ? `<div class="sectionTtl">さいごの記録</div><div class="lastShot" id="lastShot"><img src="${thumbUrl(last)}" alt=""><div><b>${C.esc(last.crop)}</b> ${C.fmtDayTime(last.takenAt)}<br>${C.esc(last.finding || "")}</div></div>` : ""}
   `;
-  panels.capture.querySelectorAll(".cropGrid .chip").forEach((b) => b.addEventListener("click", () => { pickedCrop = b.dataset.v; renderCapture(); }));
+  drawGrid();
+  $("cropSearch")?.addEventListener("input", (ev) => { pickerQuery.set("capture", ev.target.value); drawGrid(); });
   $("camInput").addEventListener("change", (ev) => onFiles(ev, "phone"));
   $("albumInput").addEventListener("change", (ev) => onFiles(ev, "album"));
   $("lastShot")?.addEventListener("click", () => openViewer(last.id));
@@ -646,6 +683,10 @@ function cardHtml(e, dayNo) {
       <div class="meta">${C.locLabel(e)}${dayNo ? ` ・ 記録 ${dayNo} 日目` : ""}</div>
     </div></div>`;
 }
+/** 作物の選択一覧の並び替え用: 今の時期にやる作業がある作物名の集合 */
+function inSeasonSet(cropList) {
+  return new Set(cropList.filter((c) => T.currentTasks(T.findCropTip(c)).length > 0));
+}
 function adviceSourceHtml(tip) {
   const labels = tip.sources.map((s) => (s.url ? `<a href="${C.esc(s.url)}" target="_blank" rel="noopener">${C.esc(s.label)}</a>` : C.esc(s.label))).join("・");
   const note = tip.sources.map((s) => s.note).find(Boolean) || "";
@@ -705,7 +746,10 @@ async function renderDiary() {
     }
   }
   panels.diary.innerHTML = html;
-  chipRow($("diaryCrops"), [C.ALL, ...list], diaryCrop, (v) => { diaryCrop = v; renderDiary(); });
+  chipRow($("diaryCrops"), list, diaryCrop, (v) => { diaryCrop = v; renderDiary(); }, {
+    pinned: [C.ALL],
+    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list) },
+  });
   panels.diary.querySelectorAll(".card").forEach((el) => el.addEventListener("click", () => openViewer(Number(el.dataset.id))));
 }
 
@@ -776,7 +820,10 @@ async function renderMap() {
   const all = await allEntries();
   const list = C.cropsWithRecords(crops, all);
   if (mapCrop !== C.ALL && !list.includes(mapCrop)) mapCrop = C.ALL;
-  chipRow($("mapCrops"), [C.ALL, ...list], mapCrop, (v) => { mapCrop = v; renderMap(); });
+  chipRow($("mapCrops"), list, mapCrop, (v) => { mapCrop = v; renderMap(); }, {
+    pinned: [C.ALL],
+    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list) },
+  });
   const byCrop = C.filterEntries(all, { crop: mapCrop });
   const days = C.daysOf(byCrop);
   if (mapDay !== C.ALL && !days.includes(mapDay)) mapDay = C.ALL;
@@ -850,7 +897,9 @@ async function renderCompare() {
         <div class="bar"><i style="width:${Math.round(((e.greenRatio || 0) / maxR) * 100)}%"></i></div>葉 ${Math.round((e.greenRatio || 0) * 100)}%</div></div>`).join("")}</div>`;
   }
   panels.compare.innerHTML = html;
-  chipRow($("cmpCrops"), list, compareCrop, (v) => { compareCrop = v; compareSel = []; renderCompare(); });
+  chipRow($("cmpCrops"), list, compareCrop, (v) => { compareCrop = v; compareSel = []; renderCompare(); }, {
+    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list) },
+  });
   panels.compare.querySelectorAll(".strip .it").forEach((el) => el.addEventListener("click", () => {
     const id = Number(el.dataset.id);
     if (compareSel.includes(id)) return;
