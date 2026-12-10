@@ -244,7 +244,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 import * as C from "./core.js";
 import * as T from "./crop-tips.js";
 
-const VERSION = "v0.6.2";
+const VERSION = "v0.6.3";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
@@ -258,6 +258,8 @@ document.getElementById("splashVer").textContent = `試作 ${VERSION}`;
    - 記録(写真つき): IndexedDB。写真は長辺 1600px と 480px の 2 つに縮めて残す(スマホの容量を食わないように)
    ========================================================= */
 const LS_CROPS = "aiwon_nikki_crops_v1";
+const LS_FEATURED = "aiwon_nikki_featured_v1"; // 「今作っている」作物名の一覧(記録が無くても選ぶ一覧の先頭側に出す)
+const LS_SEED_V = "aiwon_nikki_crop_seed_v"; // 社長指示で今作っている作物を一度だけ足す仕組みの版
 const LS_AI = "aiwon_nikki_ai_v1"; // { key, model, off } … 自分の鍵はこのスマホの中だけ。off = AI の一言を使わない
 const PHOTO_MAX = 1600;
 const THUMB_MAX = 480;
@@ -271,6 +273,36 @@ function loadCrops() {
 }
 function saveCrops() { localStorage.setItem(LS_CROPS, JSON.stringify(crops)); }
 let crops = loadCrops();
+function loadFeatured() {
+  try {
+    const a = JSON.parse(localStorage.getItem(LS_FEATURED) || "null");
+    return new Set(Array.isArray(a) ? a : []);
+  } catch {
+    return new Set();
+  }
+}
+function saveFeatured() { localStorage.setItem(LS_FEATURED, JSON.stringify([...featuredCrops])); }
+let featuredCrops = loadFeatured();
+
+// 社長指示で「今作っている」作物として足す一覧。次に指示が来たら名前を増やし、版を 1 つ上げる。
+const CROP_SEED_VERSION = 2; // 1: ニンニク・小松菜・ほうれん草(2026-12-10) → 2: +黒枝豆・春菊(同日)
+const SEED_FEATURED_CROPS = ["ニンニク", "小松菜", "ほうれん草", "黒枝豆", "春菊"];
+/**
+ * 今作っている野菜を一度だけ足す。端末ごとに動き、まだ適用していない版の分だけ足す
+ * (このページを開いたスマホ全部に同じ品目が入る。あとで外しても、同じ版をまた足さない)。
+ */
+function seedFeaturedCrops() {
+  const seen = Number(localStorage.getItem(LS_SEED_V) || 0);
+  if (seen >= CROP_SEED_VERSION) return;
+  for (const name of SEED_FEATURED_CROPS) {
+    crops = C.addCrop(crops, name);
+    featuredCrops.add(name);
+  }
+  saveCrops();
+  saveFeatured();
+  localStorage.setItem(LS_SEED_V, String(CROP_SEED_VERSION));
+}
+seedFeaturedCrops();
 function aiConf() { try { return JSON.parse(localStorage.getItem(LS_AI) || "{}"); } catch { return {}; } }
 
 let db;
@@ -423,7 +455,7 @@ async function renderCapture() {
   const showSearch = crops.length > 8;
   const drawGrid = () => {
     const query = pickerQuery.get("capture") || "";
-    const ranked = C.rankCropPicker(crops, { counts, inSeason, query });
+    const ranked = C.rankCropPicker(crops, { counts, inSeason, featured: featuredCrops, query });
     $("cropGrid").innerHTML = ranked.map((c) => cropGridChip(c, counts, pickedCrop)).join("");
     $("cropGrid").querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => { pickedCrop = b.dataset.v; renderCapture(); }));
   };
@@ -748,7 +780,7 @@ async function renderDiary() {
   panels.diary.innerHTML = html;
   chipRow($("diaryCrops"), list, diaryCrop, (v) => { diaryCrop = v; renderDiary(); }, {
     pinned: [C.ALL],
-    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list) },
+    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list), featured: featuredCrops },
   });
   panels.diary.querySelectorAll(".card").forEach((el) => el.addEventListener("click", () => openViewer(Number(el.dataset.id))));
 }
@@ -822,7 +854,7 @@ async function renderMap() {
   if (mapCrop !== C.ALL && !list.includes(mapCrop)) mapCrop = C.ALL;
   chipRow($("mapCrops"), list, mapCrop, (v) => { mapCrop = v; renderMap(); }, {
     pinned: [C.ALL],
-    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list) },
+    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list), featured: featuredCrops },
   });
   const byCrop = C.filterEntries(all, { crop: mapCrop });
   const days = C.daysOf(byCrop);
@@ -898,7 +930,7 @@ async function renderCompare() {
   }
   panels.compare.innerHTML = html;
   chipRow($("cmpCrops"), list, compareCrop, (v) => { compareCrop = v; compareSel = []; renderCompare(); }, {
-    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list) },
+    rank: { counts: C.cropUseCounts(list, all), inSeason: inSeasonSet(list), featured: featuredCrops },
   });
   panels.compare.querySelectorAll(".strip .it").forEach((el) => el.addEventListener("click", () => {
     const id = Number(el.dataset.id);
@@ -998,7 +1030,9 @@ function renderCropList() {
   $("cropList").querySelectorAll(".x").forEach((b) => b.addEventListener("click", () => {
     if (crops.length <= 1) return toast("作物は 1 つ以上残してください");
     if (!confirm(`「${b.dataset.v}」を一覧から外しますか?(撮った記録は残ります)`)) return;
-    crops = C.removeCrop(crops, b.dataset.v); saveCrops(); renderCropList();
+    crops = C.removeCrop(crops, b.dataset.v); saveCrops();
+    featuredCrops.delete(b.dataset.v); saveFeatured();
+    renderCropList();
   }));
 }
 async function exportAll() {

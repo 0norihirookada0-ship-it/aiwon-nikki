@@ -49,10 +49,11 @@ export function cropUseCounts(crops, entries) {
 /**
  * 作物の選択一覧を並べる・文字で絞り込む(品目が増えたときの一覧用。T-AIWON-NIKKI 2026-12-10)。
  * counts: 作物名→記録の枚数。inSeason: 今の時期にやる作業がある作物名の集合。
- * よく使う(記録あり)・今の時期の品目を先頭にし、どちらも無ければ元の並びのまま。
+ * featured: 「今作っている」と決めた作物名の集合(記録がまだ無くても先頭に出す。2026-12-10 社長指示で追加)。
+ * 優先度は featured(今作っている) > inSeason(今の時期) > 記録あり(よく使う) > それ以外。どれも無ければ元の並びのまま。
  * query があれば、前後の空白・区切り記号を無視した部分一致だけ残す。
  */
-export function rankCropPicker(crops, { counts = {}, inSeason = null, query = "" } = {}) {
+export function rankCropPicker(crops, { counts = {}, inSeason = null, featured = null, query = "" } = {}) {
   const norm = (s) =>
     String(s ?? "")
       .replace(/[\s　・･]+/g, "")
@@ -60,7 +61,11 @@ export function rankCropPicker(crops, { counts = {}, inSeason = null, query = ""
   const q = norm(query);
   const filtered = q ? crops.filter((c) => norm(c).includes(q)) : crops.slice();
   return filtered
-    .map((c, i) => ({ c, i, score: (inSeason?.has(c) ? 2 : 0) + (counts[c] > 0 ? 1 : 0) }))
+    .map((c, i) => ({
+      c,
+      i,
+      score: (featured?.has(c) ? 4 : 0) + (inSeason?.has(c) ? 2 : 0) + (counts[c] > 0 ? 1 : 0),
+    }))
     .sort((a, b) => b.score - a.score || (counts[b.c] || 0) - (counts[a.c] || 0) || a.i - b.i)
     .map((x) => x.c);
 }
@@ -453,6 +458,33 @@ export function buildRelayRequest({ crop, localFinding, nowJpegB64, prevJpegB64,
 
 export function buildRelayPing() {
   return { app: "aiwon-nikki", kind: "ping" };
+}
+
+// ---------------------------------------------------------------- 作物の一覧を中継(共有データ)と合わせる(T-AIWON-NIKKI 2026-12-10)
+
+/** 中継に「共有の作物一覧をください」と送る中身 */
+export function buildCropsGetRequest() {
+  return { app: "aiwon-nikki", kind: "crops_get" };
+}
+
+/** 中継に「共有の作物一覧をこれにして」と送る中身 */
+export function buildCropsSetRequest(crops) {
+  return { app: "aiwon-nikki", kind: "crops_set", crops };
+}
+
+/**
+ * 中継から受け取った・書き出しファイルから読み込んだ作物一覧を確かめる。
+ * 配列でない・空・名前が整わない物だけの一覧なら、元の一覧(fallback)のまま。
+ */
+export function sanitizeCropList(input, fallback) {
+  if (!Array.isArray(input)) return fallback.slice();
+  const out = [];
+  for (const raw of input) {
+    const n = normalizeCropName(raw);
+    if (n && !out.includes(n)) out.push(n);
+    if (out.length >= 60) break; // 品目が増えすぎたときの保険
+  }
+  return out.length ? out : fallback.slice();
 }
 
 /** 中継が断ったときに画面に出す理由。鍵は中継の中にあるので「鍵を貼り直して」とは言わない */
