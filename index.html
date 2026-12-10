@@ -285,7 +285,7 @@ function saveFeatured() { localStorage.setItem(LS_FEATURED, JSON.stringify([...f
 let featuredCrops = loadFeatured();
 
 // 社長指示で「今作っている」作物として足す一覧。次に指示が来たら名前を増やし、版を 1 つ上げる。
-const CROP_SEED_VERSION = 2; // 1: ニンニク・小松菜・ほうれん草(2026-12-10) → 2: +黒枝豆・春菊(同日)
+const CROP_SEED_VERSION = 3; // 1: ニンニク・小松菜・ほうれん草(2026-12-10) → 2: +黒枝豆(同日) → 3: +春菊(同日)
 const SEED_FEATURED_CROPS = ["ニンニク", "小松菜", "ほうれん草", "黒枝豆", "春菊"];
 /**
  * 今作っている野菜を一度だけ足す。端末ごとに動き、まだ適用していない版の分だけ足す

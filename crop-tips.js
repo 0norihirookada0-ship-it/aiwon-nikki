@@ -40,7 +40,8 @@ export function resetRegistry() {
   registry.clear();
 }
 
-for (const t of CROP_TIPS) registerCropTipSource(t, DEFAULT_SOURCE);
+// 品目ごとに出典を替えたいとき(奈良県のページに無い品種など)は、データ側に ownSource を持たせる
+for (const t of CROP_TIPS) registerCropTipSource(t, t.ownSource ?? DEFAULT_SOURCE);
 
 function matchKey(s) {
   return String(s ?? "")
