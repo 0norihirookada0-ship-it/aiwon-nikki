@@ -71,7 +71,7 @@ header .ttl small{font-size:13px;font-weight:400;color:var(--muted)}
 header button{background:#fff;border:2px solid var(--line);color:var(--ink);border-radius:12px;height:46px;padding:0 14px;font-size:17px}
 
 main{flex:1;position:relative;overflow:hidden}
-.panel{position:absolute;inset:0;overflow:auto;display:none;background:var(--bg);padding-bottom:24px}
+.panel{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;display:none;background:var(--bg);padding-bottom:24px}
 .panel.show{display:block}
 
 nav#tabs{flex:0 0 calc(var(--barH) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);display:flex;background:var(--panel);border-top:1px solid var(--line)}
@@ -83,7 +83,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .cropRow{background:var(--panel);border-bottom:1px solid var(--line)}
 .pickSearch{padding:10px 12px 0}
 .pickSearch input{width:100%;box-sizing:border-box;border:2px solid var(--line);border-radius:12px;padding:10px 14px;font-size:16px;background:#fff;color:var(--ink);font-family:inherit}
-.pickChips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;max-height:140px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.pickChips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;max-height:140px;max-height:28dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 .chip{flex:0 0 auto;border:2px solid var(--line);background:#fff;border-radius:999px;padding:10px 18px;font-size:18px;font-weight:700;color:var(--ink);white-space:nowrap}
 .chip.active{border-color:var(--green);background:var(--green);color:#fff}
 .chip.addChip{border-style:dashed;color:var(--green-d)}
@@ -97,7 +97,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .sectionTtl{font-size:16px;font-weight:700;color:var(--muted);margin:18px 16px 6px}
 
 /* ---------- 撮るタブ ---------- */
-.cropGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px 14px;max-height:280px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.cropGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px 14px;max-height:280px;max-height:40dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 .cropGrid .chip{border-radius:16px;padding:18px 6px;font-size:22px;text-align:center}
 .cropGrid .chip small{display:block;font-size:13px;font-weight:400;opacity:.85}
 .cropGrid.many{grid-template-columns:1fr 1fr 1fr;gap:8px}
@@ -145,7 +145,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .mapBar .chip.active{background:var(--green)}
 .mapBar select{align-self:flex-start;border:2px solid var(--green);border-radius:12px;background:#fff;padding:8px 12px;font-size:17px;font-weight:700}
 .mapCount{position:absolute;left:8px;bottom:12px;z-index:500;background:rgba(255,255,255,.95);border:none;border-radius:12px;padding:6px 12px;font-size:15px}
-.noLocList{position:absolute;left:8px;right:8px;bottom:56px;z-index:600;max-height:45%;overflow:auto;background:rgba(255,255,255,.97);border-radius:14px;padding:8px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.noLocList{position:absolute;left:8px;right:8px;bottom:56px;z-index:600;max-height:45%;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(255,255,255,.97);border-radius:14px;padding:8px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .noLocList .card{margin-bottom:6px}
 .locBtn{position:absolute;right:10px;bottom:110px;z-index:500;width:56px;height:56px;border-radius:50%;border:none;background:#fff;font-size:26px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
@@ -247,7 +247,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 import * as C from "./core.js";
 import * as T from "./crop-tips.js";
 
-const VERSION = "v0.6.6";
+const VERSION = "v0.6.7";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
