@@ -10,8 +10,17 @@
 import { findCropTip } from "./crop-tips.js";
 
 export const ROTATION_BOOKS = {
-  hyakka: { label: "野菜づくり大百科", page: "p.464〜465" },
-  kihon: { label: "農業のきほん", page: "p.33" },
+  // url は社内の Drive に置いた本の頁の写し(共有していないので、開けるのは Drive を見られる人だけ)
+  hyakka: {
+    label: "野菜づくり大百科",
+    page: "p.464〜465",
+    url: "https://drive.google.com/file/d/1aSzjI88TdUQe4r1eYxI4wPDmCauEAH--/view",
+  },
+  kihon: {
+    label: "農業のきほん",
+    page: "p.33",
+    url: "https://drive.google.com/file/d/12u9C8W5dZfCxwewAxp04p-LdjT8mpmkh/view",
+  },
 };
 
 /** 品目 id → 科 */
@@ -149,7 +158,7 @@ function yearsText([a, b]) {
 
 /**
  * 作物名(表記ゆれ可)から連作の情報を出す。品目が分からない・科を持っていないときは null。
- * 戻り値: { id, family, rest:[{years,book,note}], strong:[book], minYears, maxYears, text, sources:[文字] }
+ * 戻り値: { id, family, rest:[{years,book,note}], strong:[book], minYears, maxYears, text, sources:[文字], sourceLinks:[{label,url}] }
  */
 export function rotationInfo(cropName) {
   const tip = findCropTip(cropName);
@@ -176,7 +185,17 @@ export function rotationInfo(cropName) {
     text = `${family}。休む年数は本に記載なし。同じ科を続けて作らないのが基本`;
   }
   const keys = [...new Set([...rest.map((r) => r.book), ...strong])];
-  return { id: tip.id, family, rest, strong, minYears, maxYears, text, sources: keys.map(bookRef) };
+  return {
+    id: tip.id,
+    family,
+    rest,
+    strong,
+    minYears,
+    maxYears,
+    text,
+    sources: keys.map(bookRef),
+    sourceLinks: keys.map((k) => ({ label: bookRef(k), url: ROTATION_BOOKS[k].url })),
+  };
 }
 
 /** 2 点の距離(m) */

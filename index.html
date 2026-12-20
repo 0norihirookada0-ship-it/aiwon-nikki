@@ -71,7 +71,7 @@ header .ttl small{font-size:13px;font-weight:400;color:var(--muted)}
 header button{background:#fff;border:2px solid var(--line);color:var(--ink);border-radius:12px;height:46px;padding:0 14px;font-size:17px}
 
 main{flex:1;position:relative;overflow:hidden}
-.panel{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;display:none;background:var(--bg);padding-bottom:24px}
+.panel{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;display:none;background:var(--bg);padding-bottom:24px}
 .panel.show{display:block}
 
 nav#tabs{flex:0 0 calc(var(--barH) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);display:flex;background:var(--panel);border-top:1px solid var(--line)}
@@ -83,7 +83,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .cropRow{background:var(--panel);border-bottom:1px solid var(--line)}
 .pickSearch{padding:10px 12px 0}
 .pickSearch input{width:100%;box-sizing:border-box;border:2px solid var(--line);border-radius:12px;padding:10px 14px;font-size:16px;background:#fff;color:var(--ink);font-family:inherit}
-.pickChips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;max-height:140px;max-height:28dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+.pickChips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;max-height:140px;max-height:28dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .chip{flex:0 0 auto;border:2px solid var(--line);background:#fff;border-radius:999px;padding:10px 18px;font-size:18px;font-weight:700;color:var(--ink);white-space:nowrap}
 .chip.active{border-color:var(--green);background:var(--green);color:#fff}
 .chip.addChip{border-style:dashed;color:var(--green-d)}
@@ -97,7 +97,11 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .sectionTtl{font-size:16px;font-weight:700;color:var(--muted);margin:18px 16px 6px}
 
 /* ---------- 撮るタブ ---------- */
-.cropGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px 14px;max-height:280px;max-height:40dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+.cropGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px 14px;max-height:280px;max-height:40dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+/* 撮る画面は 1 画面に収める: 作物の箱だけが縮み、撮るボタンが下に切れない。箱の端まで送ると画面全体が動く(箱で止めない) */
+#capturePanel.show{display:flex;flex-direction:column}
+#capturePanel>*{flex:none}
+#capturePanel>.cropGrid{flex:0 1 auto;min-height:150px}
 .cropGrid .chip{border-radius:16px;padding:18px 6px;font-size:22px;text-align:center}
 .cropGrid .chip small{display:block;font-size:13px;font-weight:400;opacity:.85}
 .cropGrid.many{grid-template-columns:1fr 1fr 1fr;gap:8px}
@@ -118,6 +122,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .advice-src a{color:var(--green-d)}
 .advice-rot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .advice-rot small{display:block;color:var(--muted);font-size:13px}
+.advice-rot a,.rotWarn a{color:var(--green-d);text-decoration:underline;font-weight:700}
 .rotWarn{margin-top:8px;padding:10px 12px;background:#fff6dd;border:2px solid var(--gold);border-radius:12px;font-size:15px;line-height:1.5;color:#5a4300}
 .rotWarn small{display:block;margin-top:4px;color:#7a6a3a;font-size:12px}
 
@@ -144,7 +149,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .mapBar>*{pointer-events:auto}
 .mapBar .cropRow{background:transparent;border:none;padding:0}
 .mapBar .pickSearch{padding:0 0 6px}
-.mapBar .pickChips{padding:0;max-height:104px}
+.mapBar .pickChips{padding:0;max-height:104px;overscroll-behavior:contain}
 .mapBar .chip{background:rgba(255,255,255,.95);padding:8px 14px;font-size:16px}
 .mapBar .chip.active{background:var(--green)}
 .mapBar select{align-self:flex-start;border:2px solid var(--green);border-radius:12px;background:#fff;padding:8px 12px;font-size:17px;font-weight:700}
@@ -183,7 +188,7 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 #viewer .find.ai{color:#d6c6f5}
 #viewer .memo{color:var(--ink)}
 .sheetWrap{position:fixed;inset:0;z-index:1500;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
-.sheet{background:#fff;width:100%;max-height:90%;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet{background:#fff;width:100%;max-height:90%;max-height:90dvh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .sheet h2{margin:0 0 10px;font-size:22px}
 .shotHead{display:flex;gap:12px;align-items:flex-start}
 .shotHead img{width:120px;height:120px;object-fit:cover;border-radius:12px}
@@ -252,7 +257,7 @@ import * as C from "./core.js";
 import * as T from "./crop-tips.js";
 import * as R from "./rotation.js";
 
-const VERSION = "v0.6.8";
+const VERSION = "v0.6.9";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
@@ -852,11 +857,15 @@ function adviceSourceHtml(tip) {
   const note = tip.sources.map((s) => s.note).find(Boolean) || "";
   return `<div class="advice-src">出典: ${labels}${note ? `(${C.esc(note)})` : ""}</div>`;
 }
+/** 連作の出典。本の頁(社内の Drive に置いた写し)を開くリンクにする。見られるのは Drive を開ける人だけ */
+function rotationSourceHtml(r) {
+  return `${r.sourceLinks.map((s) => (s.url ? `<a href="${C.esc(s.url)}" target="_blank" rel="noopener">📖 ${C.esc(s.label)}</a>` : C.esc(s.label))).join("・")}(押すと本の頁。社内の Drive)`;
+}
 /** 連作(同じ場所で休む年数)の 1 行。本に無い作物は出さない */
 function rotationLineHtml(crop) {
   const r = R.rotationInfo(crop);
   if (!r) return "";
-  return `<div class="advice-rot"><b>🔄 連作</b> ${C.esc(r.text)}${r.sources.length ? `<small>出典: ${C.esc(r.sources.join("・"))}</small>` : ""}</div>`;
+  return `<div class="advice-rot"><b>🔄 連作</b> ${C.esc(r.text)}${r.sources.length ? `<small>出典: ${rotationSourceHtml(r)}</small>` : ""}</div>`;
 }
 /** 撮った場所の近くに、同じ科の前の作の記録があるときの注意 */
 function rotationWarnHtml(crop, loc, takenAt, all) {
@@ -864,7 +873,7 @@ function rotationWarnHtml(crop, loc, takenAt, all) {
   const ws = R.rotationWarnings({ crop, lat: loc.lat, lng: loc.lng, now: takenAt, entries: all });
   if (!ws.length) return "";
   const r = R.rotationInfo(crop);
-  return `<div class="rotWarn"><b>🔄 連作に注意</b><br>${ws.slice(0, 2).map((w) => C.esc(R.warningText(crop, w))).join("<br>")}<small>半径 10m の記録から。位置の誤差で隣の畝を拾うことがあります。出典: ${C.esc(r.sources.join("・"))}</small></div>`;
+  return `<div class="rotWarn"><b>🔄 連作に注意</b><br>${ws.slice(0, 2).map((w) => C.esc(R.warningText(crop, w))).join("<br>")}<small>半径 10m の記録から。位置の誤差で隣の畝を拾うことがあります。出典: ${rotationSourceHtml(r)}</small></div>`;
 }
 function adviceHtml(diaryCrop) {
   const tip = T.findCropTip(diaryCrop);
