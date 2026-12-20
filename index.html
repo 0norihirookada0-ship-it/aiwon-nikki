@@ -116,6 +116,10 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 .advice-now.muted{color:var(--muted)}
 .advice-src{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 .advice-src a{color:var(--green-d)}
+.advice-rot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.advice-rot small{display:block;color:var(--muted);font-size:13px}
+.rotWarn{margin-top:8px;padding:10px 12px;background:#fff6dd;border:2px solid var(--gold);border-radius:12px;font-size:15px;line-height:1.5;color:#5a4300}
+.rotWarn small{display:block;margin-top:4px;color:#7a6a3a;font-size:12px}
 
 /* ---------- 日記(タイムライン) ---------- */
 .summary{margin:12px;padding:14px 16px;background:linear-gradient(135deg,var(--green),var(--green-d));color:#fff;border-radius:16px}
@@ -246,8 +250,9 @@ nav#tabs button.active{color:var(--green-d);font-weight:700;background:var(--gol
 <script type="module">
 import * as C from "./core.js";
 import * as T from "./crop-tips.js";
+import * as R from "./rotation.js";
 
-const VERSION = "v0.6.7";
+const VERSION = "v0.6.8";
 // AI の一言の中継(relay/Code.gs を置いた Apps Script の /exec)。空なら中継を使わない。鍵はここに書かない
 const RELAY_URL = "https://script.google.com/macros/s/AKfycbytvkfaoNdYalRd_Ehptl9pe2mYrijDqUOkHsPBJi78m4Zgn-9DBZG-3LnmZH8elY-ocw/exec";
 const SPLASH_MS = 4000; // 動画が流れないときに起動画面を見せる長さ(11/29 社長「短すぎる」で 1.6 秒 → 4 秒)。押せばすぐ始まる
@@ -633,13 +638,16 @@ function openShotSheet(p) {
       <div class="small" id="shotLocLine">${shotLocHtml(p)}</div>
       <div class="find" id="shotFind">葉の広がりを数えています…</div>
     </div></div>
+    <div id="shotRot"></div>
     <div class="quick">${QUICK.map((q) => `<button type="button">${q}</button>`).join("")}</div>
     <textarea id="memoText" placeholder="一言メモ(無くてもよい)"></textarea>
     <button type="button" class="bigBtn" id="shotSave">✔ 日記に入れる</button>
     <button type="button" class="bigBtn ghost" id="shotCancel">やめる</button>
   </div>`;
+  const showRot = (all) => { if ($("shotRot")) $("shotRot").innerHTML = rotationWarnHtml(p.crop, p.loc, p.takenAt, all); };
   allEntries().then((all) => {
     $("shotFind").textContent = C.makeFinding({ ratio: p.ratio, prev: C.previousOf(all, p.crop, p.takenAt), takenAt: p.takenAt });
+    showRot(all);
   });
   sh.querySelectorAll(".quick button").forEach((b) => b.addEventListener("click", () => {
     b.classList.toggle("on");
@@ -650,6 +658,7 @@ function openShotSheet(p) {
   $("shotLocPick")?.addEventListener("click", () => openLocationPicker(null, (pos) => {
     p.loc = { lat: pos.lat, lng: pos.lng, accuracy: null, source: "manual" };
     $("shotLocLine").innerHTML = shotLocHtml(p);
+    allEntries().then(showRot);
   }));
   const close = () => { sh.hidden = true; sh.innerHTML = ""; URL.revokeObjectURL(u); };
   $("shotCancel").onclick = close;
@@ -843,6 +852,20 @@ function adviceSourceHtml(tip) {
   const note = tip.sources.map((s) => s.note).find(Boolean) || "";
   return `<div class="advice-src">出典: ${labels}${note ? `(${C.esc(note)})` : ""}</div>`;
 }
+/** 連作(同じ場所で休む年数)の 1 行。本に無い作物は出さない */
+function rotationLineHtml(crop) {
+  const r = R.rotationInfo(crop);
+  if (!r) return "";
+  return `<div class="advice-rot"><b>🔄 連作</b> ${C.esc(r.text)}${r.sources.length ? `<small>出典: ${C.esc(r.sources.join("・"))}</small>` : ""}</div>`;
+}
+/** 撮った場所の近くに、同じ科の前の作の記録があるときの注意 */
+function rotationWarnHtml(crop, loc, takenAt, all) {
+  if (!loc) return "";
+  const ws = R.rotationWarnings({ crop, lat: loc.lat, lng: loc.lng, now: takenAt, entries: all });
+  if (!ws.length) return "";
+  const r = R.rotationInfo(crop);
+  return `<div class="rotWarn"><b>🔄 連作に注意</b><br>${ws.slice(0, 2).map((w) => C.esc(R.warningText(crop, w))).join("<br>")}<small>半径 10m の記録から。位置の誤差で隣の畝を拾うことがあります。出典: ${C.esc(r.sources.join("・"))}</small></div>`;
+}
 function adviceHtml(diaryCrop) {
   const tip = T.findCropTip(diaryCrop);
   if (!tip) return "";
@@ -850,7 +873,7 @@ function adviceHtml(diaryCrop) {
   const nowHtml = now.length
     ? now.map((t) => `<div class="advice-now"><b>今やること: ${C.esc(t.task)}</b>${t.note ? `<br>${C.esc(t.note)}` : ""}</div>`).join("")
     : `<div class="advice-now muted">今の時期に合う作業の記載はありません</div>`;
-  return `<div class="advice"><div class="advice-head">🌱 ${C.esc(diaryCrop)} のワンポイント</div>${nowHtml}${adviceSourceHtml(tip)}</div>`;
+  return `<div class="advice"><div class="advice-head">🌱 ${C.esc(diaryCrop)} のワンポイント</div>${nowHtml}${adviceSourceHtml(tip)}${rotationLineHtml(diaryCrop)}</div>`;
 }
 function startGuideHtml(diaryCrop) {
   const tip = T.findCropTip(diaryCrop);
@@ -863,6 +886,7 @@ function startGuideHtml(diaryCrop) {
     ${s.steps ? `<div><b>手順</b><br>${C.esc(s.steps).replace(/\n/g, "<br>")}</div>` : ""}
     ${tip.pest ? `<div><b>病害虫</b> ${C.esc(tip.pest)}</div>` : ""}
     ${adviceSourceHtml(tip)}
+    ${rotationLineHtml(diaryCrop)}
   </div>`;
 }
 async function renderDiary() {
