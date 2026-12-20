@@ -8,18 +8,16 @@
 // 科(ナス科・ウリ科など)は一般的な植物の分類。品目の id は crop-tips-data.js と同じ。
 
 import { findCropTip } from "./crop-tips.js";
+import { findFruit } from "./fruit.js";
 
 export const ROTATION_BOOKS = {
-  // url は社内の Drive に置いた本の頁の写し(共有していないので、開けるのは Drive を見られる人だけ)
   hyakka: {
     label: "野菜づくり大百科",
     page: "p.464〜465",
-    url: "https://drive.google.com/file/d/1aSzjI88TdUQe4r1eYxI4wPDmCauEAH--/view",
   },
   kihon: {
     label: "農業のきほん",
     page: "p.33",
-    url: "https://drive.google.com/file/d/12u9C8W5dZfCxwewAxp04p-LdjT8mpmkh/view",
   },
 };
 
@@ -158,9 +156,10 @@ function yearsText([a, b]) {
 
 /**
  * 作物名(表記ゆれ可)から連作の情報を出す。品目が分からない・科を持っていないときは null。
- * 戻り値: { id, family, rest:[{years,book,note}], strong:[book], minYears, maxYears, text, sources:[文字], sourceLinks:[{label,url}] }
+ * 戻り値: { id, family, rest:[{years,book,note}], strong:[book], minYears, maxYears, text, sources:[文字] }
  */
 export function rotationInfo(cropName) {
+  if (findFruit(cropName)) return null; // 果樹は植えたままの作物。連作の対象にしない(「木いちご」を野菜のイチゴに当てない)
   const tip = findCropTip(cropName);
   if (!tip) return null;
   const family = FAMILY[tip.id];
@@ -194,7 +193,6 @@ export function rotationInfo(cropName) {
     maxYears,
     text,
     sources: keys.map(bookRef),
-    sourceLinks: keys.map((k) => ({ label: bookRef(k), url: ROTATION_BOOKS[k].url })),
   };
 }
 
